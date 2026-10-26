@@ -1,0 +1,105 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://scenes  場景/home/village_view.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets 美術、音效等素材(不放程式)/backgrounds 背景圖/village_main.png" id="2_image"]
+
+[sub_resource type="RectangleShape2D" id="HouseShape"]
+size = Vector2(360, 265)
+
+[sub_resource type="RectangleShape2D" id="ShopShape"]
+size = Vector2(290, 275)
+
+[sub_resource type="RectangleShape2D" id="ForestShape"]
+size = Vector2(140, 105)
+
+[sub_resource type="RectangleShape2D" id="LakeShape"]
+size = Vector2(130, 105)
+
+[sub_resource type="RectangleShape2D" id="CafeShape"]
+size = Vector2(372, 335)
+
+[sub_resource type="RectangleShape2D" id="GardenShape"]
+size = Vector2(555, 175)
+
+[sub_resource type="RectangleShape2D" id="VillageSignShape"]
+size = Vector2(155, 95)
+
+[node name="VillageView" type="Node2D"]
+visible = false
+z_index = -5
+script = ExtResource("1_script")
+
+[node name="Artwork" type="Sprite2D" parent="."]
+position = Vector2(960, 540)
+scale = Vector2(1.1483253, 1.1483253)
+texture = ExtResource("2_image")
+
+[node name="House" type="Area2D" parent="Artwork"]
+position = Vector2(-616, -108)
+collision_layer = 0
+collision_mask = 0
+input_pickable = false
+metadata/interaction_id = "house"
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Artwork/House"]
+shape = SubResource("HouseShape")
+
+[node name="Shop" type="Area2D" parent="Artwork"]
+position = Vector2(-251, -113)
+collision_layer = 0
+collision_mask = 0
+input_pickable = false
+metadata/interaction_id = "shop"
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Artwork/Shop"]
+shape = SubResource("ShopShape")
+
+[node name="ForestSign" type="Area2D" parent="Artwork"]
+position = Vector2(-18, -94)
+collision_layer = 0
+collision_mask = 0
+input_pickable = false
+metadata/interaction_id = "forest"
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Artwork/ForestSign"]
+shape = SubResource("ForestShape")
+
+[node name="LakeSign" type="Area2D" parent="Artwork"]
+position = Vector2(129, -75)
+collision_layer = 0
+collision_mask = 0
+input_pickable = false
+metadata/interaction_id = "lake"
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Artwork/LakeSign"]
+shape = SubResource("LakeShape")
+
+[node name="Cafe" type="Area2D" parent="Artwork"]
+position = Vector2(650, -73)
+collision_layer = 0
+collision_mask = 0
+input_pickable = false
+metadata/interaction_id = "cafe"
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Artwork/Cafe"]
+shape = SubResource("CafeShape")
+
+[node name="Garden" type="Area2D" parent="Artwork"]
+position = Vector2(-548.5, 113)
+collision_layer = 0
+collision_mask = 0
+input_pickable = false
+metadata/interaction_id = "garden"
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Artwork/Garden"]
+shape = SubResource("GardenShape")
+
+[node name="VillageSign" type="Area2D" parent="Artwork"]
+position = Vector2(376.5, -118)
+collision_layer = 0
+collision_mask = 0
+input_pickable = false
+metadata/interaction_id = "village_info"
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Artwork/VillageSign"]
+shape = SubResource("VillageSignShape")

@@ -2,9 +2,9 @@ extends Node
 
 const LOCATION_DATA := {
 	"home": {
-		"name": "Amy 的家",
+		"name": "小麥 的家",
 		"icon": "🏠",
-		"description": "Amy 可以在這裡休息，恢復精神。",
+		"description": "小麥 可以在這裡休息，恢復精神。",
 		"activities": ["home_rest"]
 	},
 	"forest": {
@@ -87,6 +87,7 @@ func _create_hud_extensions() -> void:
 	hud_layout.add_child(location_row)
 	for location_id in ["home", "forest", "lake"]:
 		var button := Button.new()
+		button.name = "%sLocationButton" % location_id.capitalize()
 		var data: Dictionary = LOCATION_DATA[location_id]
 		button.text = "%s %s" % [data.icon, data.name]
 		button.custom_minimum_size = Vector2(108, 48)
@@ -117,7 +118,7 @@ func _create_map_location_buttons() -> void:
 	map_layer.name = "MapLocationButtons"
 	map_layer.layer = 2
 	add_child(map_layer)
-	_add_map_location_button("home", "🏠  Amy 的家", Vector2(440, 245))
+	_add_map_location_button("home", "🏠  小麥 的家", Vector2(440, 245))
 	_add_map_location_button("forest", "🌲  森林入口", Vector2(1360, 140))
 	_add_map_location_button("lake", "🎣  湖邊", Vector2(1420, 760))
 
@@ -224,6 +225,15 @@ func _open_location(location_id: String) -> void:
 		activity_list.add_child(button)
 	location_popup.show()
 
+func hide_home_shortcut() -> void:
+	var hud_button := hud_layout.get_node_or_null("HomeLocationButton") as Button
+	if hud_button != null:
+		hud_button.hide()
+	if map_layer != null:
+		var map_button := map_layer.get_node_or_null("HomeArea") as Button
+		if map_button != null:
+			map_button.hide()
+
 
 func _choose_activity(activity_id: String) -> void:
 	location_popup.hide()
@@ -270,7 +280,7 @@ func _create_growth_event_popup() -> void:
 	leaf.add_theme_font_size_override("font_size", 100)
 	box.add_child(leaf)
 	var content := Label.new()
-	content.text = "Amy 從森林回來時，耳朵旁黏著一片小葉子。\n牠似乎很喜歡，沒有把它拿下來。"
+	content.text = "小麥 從森林回來時，耳朵旁黏著一片小葉子。\n牠似乎很喜歡，沒有把它拿下來。"
 	content.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	content.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	content.add_theme_font_size_override("font_size", 22)
@@ -280,7 +290,7 @@ func _create_growth_event_popup() -> void:
 	content.add_theme_constant_override("shadow_offset_y", 1)
 	box.add_child(content)
 	var confirm := Button.new()
-	confirm.text = "看看 Amy"
+	confirm.text = "看看 小麥"
 	confirm.custom_minimum_size = Vector2(0, 58)
 	confirm.add_theme_font_size_override("font_size", 21)
 	confirm.add_theme_stylebox_override("normal", UIStyleFactory.button(Color("#557a50"), 12, 0.0))
@@ -340,7 +350,7 @@ func _create_album_window() -> void:
 	var header := HBoxContainer.new()
 	box.add_child(header)
 	var title := Label.new()
-	title.text = "🍃  Amy 的成長相簿"
+	title.text = "🍃  小麥 的成長相簿"
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.add_theme_font_size_override("font_size", 32)
 	title.add_theme_color_override("font_color", Color("#456245"))
@@ -372,7 +382,7 @@ func _refresh_album() -> void:
 	var entries: Array[GrowthAlbumEntry] = player.get_growth_album_entries()
 	if entries.is_empty():
 		var empty := Label.new()
-		empty.text = "目前還沒有成長印記。\n\n陪 Amy 多去不同的地方看看吧！"
+		empty.text = "目前還沒有成長印記。\n\n陪 小麥 多去不同的地方看看吧！"
 		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		empty.add_theme_font_size_override("font_size", 26)
 		empty.add_theme_color_override("font_color", Color("#4b5f44"))

@@ -81,6 +81,18 @@ func create_pending_life_event(event_id: String) -> LifeEventData:
 	event.triggered_at = TimeManager.get_now(); _pending_event_id = event_id
 	life_event_triggered.emit(event); return event
 
+func trigger_life_event_for_testing(event_id: String) -> LifeEventData:
+	if not OS.is_debug_build() or has_pending_life_event():
+		return null
+	var event := _events.get(event_id) as LifeEventData
+	if event == null or event.state == LifeEventState.COMPLETED:
+		return null
+	event.state = LifeEventState.PENDING
+	event.triggered_at = TimeManager.get_now()
+	_pending_event_id = event_id
+	life_event_triggered.emit(event)
+	return event
+
 func has_pending_life_event() -> bool: return not _pending_event_id.is_empty()
 func get_pending_life_event() -> LifeEventData: return _events.get(_pending_event_id) as LifeEventData
 

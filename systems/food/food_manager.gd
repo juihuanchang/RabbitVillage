@@ -18,6 +18,7 @@ var _is_rest_pavilion_in_use: Callable
 var _effects: Dictionary = {}
 
 func _init() -> void:
+	_register_effect(FoodEffectData.create("small_rice_ball", 8))
 	_register_effect(FoodEffectData.create("carrot", 8))
 	_register_effect(FoodEffectData.create("apple", 10, 0, 2))
 	_register_effect(FoodEffectData.create("bread", 12, 2, 0))

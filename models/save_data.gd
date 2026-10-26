@@ -1,12 +1,12 @@
 class_name SaveData
 extends Resource
 
-const CURRENT_VERSION := 10
-const VALID_ITEM_IDS := ["carrot", "leaf", "twig", "small_stone", "driftwood", "apple", "bread",
+const CURRENT_VERSION := 11
+const VALID_ITEM_IDS := ["small_rice_ball", "carrot", "leaf", "twig", "small_stone", "driftwood", "apple", "bread",
 	"berry_juice", "small_snack", "carrot_sandwich", "forest_salad", "berry_toast", "picnic_snack"]
 const VALID_PRODUCT_IDS := ["carrot", "apple", "bread", "berry_juice", "small_snack"]
 const VALID_RECIPE_IDS := ["recipe_carrot_sandwich", "recipe_forest_salad", "recipe_berry_toast", "recipe_picnic_snack"]
-const VALID_FOOD_IDS := ["carrot", "apple", "bread", "berry_juice", "small_snack", "carrot_sandwich", "forest_salad", "berry_toast", "picnic_snack"]
+const VALID_FOOD_IDS := ["small_rice_ball", "carrot", "apple", "bread", "berry_juice", "small_snack", "carrot_sandwich", "forest_salad", "berry_toast", "picnic_snack"]
 const WEEK7_BUILDING_IDS := ["cafe", "library", "flower_shop", "workshop"]
 const WEEK7_BUILDABLE_BUILDING_IDS := ["cafe"]
 const WEEK7_BUILDING_SLOTS := ["building_slot_01", "building_slot_02", "building_slot_03", "building_slot_04", "building_slot_05"]
@@ -114,6 +114,11 @@ var resident_letter_history: Array[Dictionary] = []
 var resident_invitation_history: Array[Dictionary] = []
 var resident_social_experience_history: Array[Dictionary] = []
 
+# Rabbit Village V2.0 travel phase 1 permanent data.
+var travel_preparation: Dictionary = TravelPreparationData.new().to_dict()
+var active_travel: Dictionary = {}
+var travel_history: Array[Dictionary] = []
+
 func to_dict() -> Dictionary:
 	return {
 		"save_version": save_version,
@@ -201,6 +206,9 @@ func to_dict() -> Dictionary:
 		"resident_letter_history": resident_letter_history.duplicate(true),
 		"resident_invitation_history": resident_invitation_history.duplicate(true),
 		"resident_social_experience_history": resident_social_experience_history.duplicate(true),
+		"travel_preparation": travel_preparation.duplicate(true),
+		"active_travel": active_travel.duplicate(true),
+		"travel_history": travel_history.duplicate(true),
 		"cooking_state": cooking_state.duplicate(true),
 		"food_runtime_state": food_runtime_state.duplicate(true),
 		"life_location_state": life_location_state.duplicate(true)
@@ -312,6 +320,19 @@ static func from_dict(data: Dictionary) -> SaveData:
 	_copy_dict_array(data.get("resident_letter_history", []), result.resident_letter_history)
 	_copy_dict_array(data.get("resident_invitation_history", []), result.resident_invitation_history)
 	_copy_dict_array(data.get("resident_social_experience_history", []), result.resident_social_experience_history)
+	result.travel_preparation = TravelPreparationData.from_dict(data.get("travel_preparation", {}) if data.get("travel_preparation", {}) is Dictionary else {}).to_dict()
+	if data.get("active_travel", {}) is Dictionary and not data.get("active_travel", {}).is_empty():
+		var active := ActiveTravelData.from_dict(data.get("active_travel", {}))
+		if active.is_valid(): result.active_travel = active.to_dict()
+	var seen_travel_ids := {}
+	for raw_travel: Variant in data.get("travel_history", []):
+		if not (raw_travel is Dictionary): continue
+		var travel_entry := TravelHistoryEntry.from_dict(raw_travel)
+		if travel_entry.travel_id.is_empty() or seen_travel_ids.has(travel_entry.travel_id): continue
+		seen_travel_ids[travel_entry.travel_id] = true
+		result.travel_history.append(travel_entry.to_dict())
+	if not result.active_travel.is_empty() and seen_travel_ids.has(str(result.active_travel.get("travel_id", ""))):
+		result.active_travel = {}
 	result.cooking_state = _load_cooking_state(data.get("cooking_state", {}))
 	if data.get("food_runtime_state", {}) is Dictionary: result.food_runtime_state = data.get("food_runtime_state", {}).duplicate(true)
 	if data.get("life_location_state", {}) is Dictionary: result.life_location_state = data.get("life_location_state", {}).duplicate(true)

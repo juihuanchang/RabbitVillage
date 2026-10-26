@@ -1,5 +1,10 @@
 extends Node
 
+const SHOP_ARTWORK := preload("res://assets 美術、音效等素材(不放程式)/ui 介面/shop_ui.png")
+const SHOP_APPLE_ART := preload("res://assets 美術、音效等素材(不放程式)/ui 介面/shop_apple.png")
+const SHOP_ARTWORK_SIZE := Vector2(1448, 1086)
+const SHOP_DISPLAY_SCALE := 0.92
+
 const PRODUCT_ORDER := ["apple", "bread", "berry_juice", "small_snack"]
 const PRODUCT_DATA := {
 	"apple": {"name": "蘋果", "description": "清脆多汁的紅蘋果。", "price": 6, "stock": 3, "effect": "飢餓 +10　心情 +2"},
@@ -39,7 +44,9 @@ var player: Node
 var layer: CanvasLayer
 var modal_layer: CanvasLayer
 var hub: PanelContainer
+var food_shortcut_button: Button
 var shop_window: Control
+var shop_artwork_root: Control
 var cooking_window: Control
 var food_window: Control
 var picnic_window: Control
@@ -50,6 +57,14 @@ var shop_detail_body: Label
 var shop_buy_button: Button
 var shop_quantity_label: Label
 var shop_coin_label: Label
+var shop_detail_icon: TextureRect
+var shop_detail_price: Label
+var shop_detail_description: Label
+var shop_detail_intro_hint: Label
+var shop_selection_overlay: Panel
+var shop_minus_button: Button
+var shop_plus_button: Button
+var shop_product_rows: Dictionary = {}
 var cooking_list: VBoxContainer
 var recipe_title: Label
 var recipe_body: Label
@@ -111,9 +126,10 @@ func _create_hub() -> void:
 	var cooking := _button("🍳  料理")
 	cooking.pressed.connect(_open_cooking)
 	box.add_child(cooking)
-	var food := _button("🍎  食物")
-	food.pressed.connect(_open_food)
-	box.add_child(food)
+	food_shortcut_button = _button("🍎  食物")
+	food_shortcut_button.name = "FoodButton"
+	food_shortcut_button.pressed.connect(_open_food)
+	box.add_child(food_shortcut_button)
 	var picnic := _button("🧺  野餐區")
 	picnic.pressed.connect(_open_picnic)
 	box.add_child(picnic)
@@ -123,60 +139,84 @@ func _create_hub() -> void:
 
 func _create_shop_window() -> void:
 	shop_window = _window_root("ShopWindow")
-	var card := _card(shop_window, Vector2(305, 105), Vector2(1310, 860))
-	var layout := _margin_vbox(card, 28)
-	var header := HBoxContainer.new()
-	layout.add_child(header)
-	var title := _label("村莊小店", 34, Color("#5b3f2a"))
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(title)
-	shop_coin_label = _label("🪙 0", 24, Color("#7b572f"))
-	header.add_child(shop_coin_label)
-	header.add_child(_close_button(shop_window))
-	var subtitle := _label("今日商品　·　每天會換一些新的東西", 20, Color("#665442"))
-	layout.add_child(subtitle)
-	var columns := HBoxContainer.new()
-	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	columns.add_theme_constant_override("separation", 24)
-	layout.add_child(columns)
+	shop_artwork_root = Control.new()
+	shop_artwork_root.name = "ArtworkRoot"
+	shop_artwork_root.size = SHOP_ARTWORK_SIZE
+	shop_artwork_root.mouse_filter = Control.MOUSE_FILTER_STOP
+	shop_window.add_child(shop_artwork_root)
+	var artwork := TextureRect.new()
+	artwork.name = "ShopArtwork"
+	artwork.texture = SHOP_ARTWORK
+	artwork.size = SHOP_ARTWORK_SIZE
+	artwork.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	artwork.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	artwork.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shop_artwork_root.add_child(artwork)
+	shop_coin_label = _shop_label("0", 30, Rect2(986, 145, 160, 70), HORIZONTAL_ALIGNMENT_LEFT)
+	var close := _shop_hit_area("CloseShop", Rect2(1230, 125, 170, 105), "關閉")
+	close.pressed.connect(func() -> void: shop_window.hide())
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(520, 0)
-	columns.add_child(scroll)
+	scroll.name = "ProductScroll"
+	scroll.position = Vector2(62, 290)
+	scroll.size = Vector2(603, 712)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	shop_artwork_root.add_child(scroll)
+	var scrollbar := scroll.get_v_scroll_bar()
+	for style_name: String in ["scroll", "scroll_focus", "grabber", "grabber_highlight", "grabber_pressed"]:
+		scrollbar.add_theme_stylebox_override(style_name, StyleBoxEmpty.new())
 	shop_list = VBoxContainer.new()
-	shop_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	shop_list.add_theme_constant_override("separation", 10)
+	shop_list.name = "ProductList"
+	shop_list.custom_minimum_size = Vector2(585, 0)
+	shop_list.add_theme_constant_override("separation", 12)
 	scroll.add_child(shop_list)
-	var detail := PanelContainer.new()
-	detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	detail.add_theme_stylebox_override("panel", UIStyleFactory.panel(Color("#f5ecd7"), Color("#d1b784"), 18, 1))
-	columns.add_child(detail)
-	var detail_box := _margin_vbox(detail, 24)
-	shop_detail_title = _label("選擇今日商品", 28, Color("#59402c"))
-	detail_box.add_child(shop_detail_title)
-	shop_detail_body = _label("點選左側商品查看價格與效果。", 20, Color("#51483d"))
-	shop_detail_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	shop_detail_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	detail_box.add_child(shop_detail_body)
-	var quantity := HBoxContainer.new()
-	quantity.alignment = BoxContainer.ALIGNMENT_CENTER
-	quantity.add_theme_constant_override("separation", 12)
-	detail_box.add_child(quantity)
-	var minus := _button("−")
-	minus.custom_minimum_size = Vector2(60, 46)
-	minus.pressed.connect(func() -> void: _change_quantity(-1))
-	quantity.add_child(minus)
-	shop_quantity_label = _label("1", 24, Color("#59402c"))
-	shop_quantity_label.custom_minimum_size = Vector2(70, 46)
-	shop_quantity_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	quantity.add_child(shop_quantity_label)
-	var plus := _button("＋")
-	plus.custom_minimum_size = Vector2(60, 46)
-	plus.pressed.connect(func() -> void: _change_quantity(1))
-	quantity.add_child(plus)
-	shop_buy_button = _button("購買")
+	shop_selection_overlay = Panel.new()
+	shop_selection_overlay.name = "SelectionOverlay"
+	shop_selection_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shop_selection_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var selected_style := StyleBoxFlat.new()
+	selected_style.bg_color = Color("#dce9bd70")
+	selected_style.border_color = Color("#80965c99")
+	selected_style.set_border_width_all(2)
+	selected_style.set_corner_radius_all(24)
+	shop_selection_overlay.add_theme_stylebox_override("panel", selected_style)
+	shop_selection_overlay.hide()
+	shop_artwork_root.add_child(shop_selection_overlay)
+	var showcase := Panel.new()
+	showcase.name = "DetailShowcaseBackground"
+	showcase.position = Vector2(755, 405)
+	showcase.size = Vector2(600, 245)
+	showcase.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var showcase_style := StyleBoxFlat.new()
+	showcase_style.bg_color = Color("#e7edcf80")
+	showcase_style.set_corner_radius_all(30)
+	showcase.add_theme_stylebox_override("panel", showcase_style)
+	shop_artwork_root.add_child(showcase)
+	shop_detail_icon = TextureRect.new()
+	shop_detail_icon.name = "DetailIcon"
+	shop_detail_icon.position = Vector2(870, 405)
+	shop_detail_icon.size = Vector2(370, 225)
+	shop_detail_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	shop_detail_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	shop_detail_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shop_artwork_root.add_child(shop_detail_icon)
+	shop_detail_title = _shop_label("選擇今日商品", 39, Rect2(785, 720, 205, 62), HORIZONTAL_ALIGNMENT_RIGHT)
+	shop_detail_price = _shop_label("", 31, Rect2(1085, 722, 145, 62), HORIZONTAL_ALIGNMENT_LEFT)
+	shop_detail_description = _shop_label("", 20, Rect2(800, 635, 550, 34), HORIZONTAL_ALIGNMENT_CENTER)
+	shop_detail_description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	shop_detail_description.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	shop_detail_description.hide()
+	shop_detail_body = shop_detail_description
+	shop_quantity_label = _shop_label("1", 34, Rect2(958, 836, 160, 76), HORIZONTAL_ALIGNMENT_CENTER)
+	shop_minus_button = _shop_hit_area("DecreaseQuantity", Rect2(868, 827, 86, 94), "減少數量")
+	shop_minus_button.pressed.connect(func() -> void: _change_quantity(-1))
+	shop_plus_button = _shop_hit_area("IncreaseQuantity", Rect2(1110, 827, 91, 94), "增加數量")
+	shop_plus_button.pressed.connect(func() -> void: _change_quantity(1))
+	shop_buy_button = _shop_hit_area("Purchase", Rect2(720, 925, 645, 105), "購買")
 	shop_buy_button.disabled = true
 	shop_buy_button.pressed.connect(_confirm_purchase)
-	detail_box.add_child(shop_buy_button)
+	get_viewport().size_changed.connect(_fit_shop_artwork)
+	_fit_shop_artwork()
 
 func _create_cooking_window() -> void:
 	cooking_window = _window_root("CookingWindow")
@@ -188,7 +228,7 @@ func _create_cooking_window() -> void:
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
 	header.add_child(_close_button(cooking_window))
-	var subtitle := _label("用背包裡的食材，替 Amy 準備簡單料理。", 20, Color("#665442"))
+	var subtitle := _label("用背包裡的食材，替 小麥 準備簡單料理。", 20, Color("#665442"))
 	layout.add_child(subtitle)
 	var columns := HBoxContainer.new()
 	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -227,7 +267,7 @@ func _create_picnic_window() -> void:
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
 	header.add_child(_close_button(picnic_window))
-	picnic_body = _label("Amy 想在這裡做什麼？", 22, Color("#51483d"))
+	picnic_body = _label("小麥 想在這裡做什麼？", 22, Color("#51483d"))
 	picnic_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	layout.add_child(picnic_body)
 	var actions := HBoxContainer.new()
@@ -280,7 +320,7 @@ func _create_food_window() -> void:
 	food_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	food_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	detail_box.add_child(food_body)
-	food_use_button = _button("給 Amy 吃")
+	food_use_button = _button("給 小麥 吃")
 	food_use_button.disabled = true
 	food_use_button.pressed.connect(_use_selected_food)
 	detail_box.add_child(food_use_button)
@@ -300,38 +340,218 @@ func _create_collection_window() -> void:
 	collection_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	layout.add_child(collection_body)
 
+func _build_product_row(product_id: String) -> void:
+	var unlocked := _is_product_unlocked(product_id)
+	var data: Dictionary = PRODUCT_DATA[product_id]
+	var remaining := _daily_remaining(product_id)
+	var row := Control.new()
+	row.name = "ProductRow_%s" % product_id
+	row.custom_minimum_size = Vector2(585, 142)
+	row.mouse_filter = Control.MOUSE_FILTER_PASS
+	shop_list.add_child(row)
+	shop_product_rows[product_id] = row
+	var card := Panel.new()
+	card.name = "CardBackground"
+	card.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var card_style := StyleBoxFlat.new()
+	card_style.bg_color = Color("#fff8e9e8")
+	card_style.border_color = Color("#dfa36a")
+	card_style.set_border_width_all(2)
+	card_style.set_corner_radius_all(24)
+	card_style.shadow_color = Color("#76502a22")
+	card_style.shadow_size = 5
+	card.add_theme_stylebox_override("panel", card_style)
+	row.add_child(card)
+	var icon := TextureRect.new()
+	icon.name = "ProductIcon"
+	icon.position = Vector2(18, 12)
+	icon.size = Vector2(108, 112)
+	icon.texture = SHOP_APPLE_ART if product_id == "apple" else null
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(icon)
+	var name_text := str(data.name) if unlocked else "？？？"
+	var name_label := _row_label(name_text, 30, Rect2(142, 18, 280, 48), HORIZONTAL_ALIGNMENT_LEFT)
+	row.add_child(name_label)
+	var coin_icon := TextureRect.new()
+	coin_icon.name = "CoinIcon"
+	coin_icon.texture = _shop_coin_texture()
+	coin_icon.material = _shop_coin_material()
+	coin_icon.position = Vector2(142, 58)
+	coin_icon.size = Vector2(43, 43)
+	coin_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	coin_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	coin_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	coin_icon.visible = unlocked
+	row.add_child(coin_icon)
+	var price_label := _row_label(str(_unit_price(product_id)) if unlocked else "", 27, Rect2(220, 90, 90, 38), HORIZONTAL_ALIGNMENT_LEFT)
+	row.add_child(price_label)
+	var remaining_text := "好像還沒有進貨。" if not unlocked else ("今日售完" if remaining <= 0 else "剩餘 %d" % remaining)
+	var intro_label := _row_label("介紹", 22, Rect2(430, 20, 105, 38), HORIZONTAL_ALIGNMENT_CENTER)
+	intro_label.add_theme_color_override("font_color", Color("#477445"))
+	row.add_child(intro_label)
+	var remaining_label := _row_label(remaining_text, 23, Rect2(400, 72, 145, 42), HORIZONTAL_ALIGNMENT_CENTER)
+	remaining_label.add_theme_color_override("font_color", Color("#765f4d"))
+	row.add_child(remaining_label)
+	var click := _transparent_button_for_parent(row, "選擇%s" % name_text)
+	click.disabled = not unlocked
+	click.pressed.connect(_select_product.bind(product_id))
+	var info_hit := Button.new()
+	info_hit.name = "ProductInfoHitArea"
+	info_hit.position = Vector2(420, 12)
+	info_hit.size = Vector2(125, 52)
+	info_hit.flat = true
+	info_hit.focus_mode = Control.FOCUS_NONE
+	info_hit.tooltip_text = "查看%s介紹" % name_text
+	info_hit.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	for state: String in ["normal", "hover", "pressed", "focus", "disabled"]:
+		info_hit.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	info_hit.disabled = not unlocked
+	info_hit.pressed.connect(_select_product.bind(product_id))
+	row.add_child(info_hit)
+
+func _row_label(text: String, font_size: int, rect: Rect2, alignment: HorizontalAlignment) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.position = rect.position
+	label.size = rect.size
+	label.horizontal_alignment = alignment
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", Color("#4b2c20"))
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return label
+
+func _transparent_button_for_parent(parent: Control, tooltip: String) -> Button:
+	var button := Button.new()
+	button.name = "HitArea"
+	button.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	button.focus_mode = Control.FOCUS_NONE
+	button.flat = true
+	button.tooltip_text = tooltip
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	for state: String in ["normal", "hover", "pressed", "focus", "disabled"]:
+		button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	parent.add_child(button)
+	return button
+
+func _shop_coin_texture() -> AtlasTexture:
+	var texture := AtlasTexture.new()
+	texture.atlas = SHOP_ARTWORK
+	texture.region = Rect2(922, 132, 76, 76)
+	return texture
+
+func _shop_coin_material() -> ShaderMaterial:
+	var shader := Shader.new()
+	shader.code = "shader_type canvas_item;\nvoid fragment(){ vec4 c = texture(TEXTURE, UV); float hi = (c.r+c.g+c.b)/3.0; float lo = min(c.r,min(c.g,c.b)); float saturation = max(c.r,max(c.g,c.b))-lo; float keep = max(smoothstep(0.10,0.22,saturation), 1.0-smoothstep(0.45,0.78,hi)); c.a *= keep; COLOR = c; }"
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	return material
+
+func _clear_product_detail() -> void:
+	shop_detail_icon.texture = null
+	shop_detail_title.text = ""
+	shop_detail_price.text = ""
+	shop_detail_description.text = ""
+	shop_quantity_label.text = "1"
+	shop_minus_button.disabled = true
+	shop_plus_button.disabled = true
+	shop_buy_button.disabled = true
+
+func _maximum_purchase_quantity() -> int:
+	if selected_product.is_empty():
+		return 0
+	var unit := _unit_price(selected_product)
+	if unit <= 0:
+		return 0
+	return mini(3, mini(_daily_remaining(selected_product), _coin_amount() / unit))
+
+func _shop_label(text: String, font_size: int, rect: Rect2, alignment: HorizontalAlignment) -> Label:
+	var label := _label(text, font_size, Color("#4b2c20"))
+	label.position = rect.position
+	label.size = rect.size
+	label.horizontal_alignment = alignment
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shop_artwork_root.add_child(label)
+	return label
+
+func _shop_hit_area(node_name: String, rect: Rect2, tooltip: String) -> Button:
+	var button := Button.new()
+	button.name = node_name
+	button.position = rect.position
+	button.size = rect.size
+	button.flat = true
+	button.focus_mode = Control.FOCUS_NONE
+	button.tooltip_text = tooltip
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	for state: String in ["normal", "hover", "pressed", "focus", "disabled"]:
+		button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	shop_artwork_root.add_child(button)
+	return button
+
+func _fit_shop_artwork() -> void:
+	if shop_artwork_root == null:
+		return
+	var viewport_size := get_viewport().get_visible_rect().size
+	var factor := minf(viewport_size.x / SHOP_ARTWORK_SIZE.x, viewport_size.y / SHOP_ARTWORK_SIZE.y) * SHOP_DISPLAY_SCALE
+	shop_artwork_root.scale = Vector2.ONE * factor
+	shop_artwork_root.position = (viewport_size - SHOP_ARTWORK_SIZE * factor) * 0.5
+
 func _open_shop() -> void:
 	_close_windows()
 	shop_window.show()
+	_fit_shop_artwork()
 	_refresh_shop()
 
 func _refresh_shop() -> void:
-	shop_coin_label.text = "目前金幣　🪙 %d" % _coin_amount()
+	shop_coin_label.text = str(_coin_amount())
+	if shop_selection_overlay.get_parent() != shop_artwork_root:
+		shop_selection_overlay.reparent(shop_artwork_root)
+	shop_selection_overlay.hide()
 	_clear(shop_list)
+	shop_product_rows.clear()
 	var today_products := _today_product_ids()
 	if today_products.is_empty():
-		var empty := _label("好像還沒有開始營業。", 21, Color("#665442"))
+		selected_product = ""
+		var empty := _label("好像還沒有開始營業。", 25, Color("#665442"))
+		empty.custom_minimum_size = Vector2(585, 100)
+		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		shop_list.add_child(empty)
+		_clear_product_detail()
 		return
 	for product_id in today_products:
-		var unlocked := _is_product_unlocked(product_id)
-		var data: Dictionary = PRODUCT_DATA[product_id]
-		var remaining := _daily_remaining(product_id)
-		var text := "？？？\n好像還沒有進貨。" if not unlocked else "%s　　🪙 %d\n%s" % [data.name, _unit_price(product_id), "今日售完" if remaining <= 0 else "剩餘 %d" % remaining]
-		var button := _button(text)
-		button.custom_minimum_size = Vector2(470, 76)
-		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		button.disabled = not unlocked or remaining <= 0
-		button.pressed.connect(_select_product.bind(product_id))
-		shop_list.add_child(button)
+		_build_product_row(product_id)
+	if not today_products.has(selected_product) or not _is_product_unlocked(selected_product):
+		selected_product = ""
+		for product_id in today_products:
+			if _is_product_unlocked(product_id):
+				selected_product = product_id
+				break
+	if selected_product.is_empty():
+		_clear_product_detail()
+	else:
+		_select_product(selected_product)
 
 func _select_product(product_id: String) -> void:
 	selected_product = product_id
 	purchase_quantity = 1
+	var row := shop_product_rows.get(product_id) as Control
+	if row != null:
+		shop_selection_overlay.reparent(row)
+		row.move_child(shop_selection_overlay, 0)
+		shop_selection_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		shop_selection_overlay.show()
 	_update_product_detail()
 
 func _change_quantity(delta: int) -> void:
-	purchase_quantity = clampi(purchase_quantity + delta, 1, 3)
+	var maximum := _maximum_purchase_quantity()
+	if maximum < 1:
+		purchase_quantity = 1
+	else:
+		purchase_quantity = clampi(purchase_quantity + delta, 1, maximum)
 	_update_product_detail()
 
 func _update_product_detail() -> void:
@@ -339,13 +559,19 @@ func _update_product_detail() -> void:
 		return
 	var data: Dictionary = PRODUCT_DATA[selected_product]
 	var unit := _unit_price(selected_product)
-	var total := unit * purchase_quantity
-	var coin := _coin_amount()
+	var maximum := _maximum_purchase_quantity()
+	if maximum > 0:
+		purchase_quantity = mini(purchase_quantity, maximum)
+	else:
+		purchase_quantity = 1
 	shop_detail_title.text = str(data.name)
-	shop_detail_body.text = "%s\n\n持有：%d\n今日剩餘：%d\n\n效果：\n%s\n\n單價：🪙 %d\n總價：🪙 %d\n\n目前 Coin：%d\n購買後：%d" % [data.description, _item_amount(selected_product), _daily_remaining(selected_product), data.effect, unit, total, coin, coin - total]
+	shop_detail_icon.texture = SHOP_APPLE_ART if selected_product == "apple" else null
+	shop_detail_price.text = str(unit)
+	shop_detail_description.text = str(data.description)
 	shop_quantity_label.text = str(purchase_quantity)
-	shop_buy_button.text = "購買 %s ×%d" % [data.name, purchase_quantity]
-	shop_buy_button.disabled = _daily_remaining(selected_product) < purchase_quantity
+	shop_minus_button.disabled = purchase_quantity <= 1 or maximum < 1
+	shop_plus_button.disabled = maximum < 1 or purchase_quantity >= maximum
+	shop_buy_button.disabled = maximum < 1 or purchase_quantity > maximum
 
 func _confirm_purchase() -> void:
 	if selected_product.is_empty():
@@ -433,6 +659,16 @@ func _open_food() -> void:
 	food_window.show()
 	_refresh_foods()
 
+func open_food_from_hotspot() -> bool:
+	if food_window == null:
+		return false
+	_open_food()
+	return food_window.visible
+
+func hide_food_shortcut() -> void:
+	if food_shortcut_button != null:
+		food_shortcut_button.hide()
+
 func _refresh_foods() -> void:
 	_clear(food_list)
 	for food_id in FOOD_IDS:
@@ -464,7 +700,7 @@ func _use_selected_food() -> void:
 	if result == null or not _result_success(result):
 		_enqueue_modal("現在不能吃", FAILURE_TEXT.get(_result_reason(result), "現在使用這份食物不會產生效果。"), 80)
 		return
-	var lines: Array[String] = ["Amy 吃了%s。" % ITEM_NAMES.get(selected_food, selected_food)]
+	var lines: Array[String] = ["小麥 吃了%s。" % ITEM_NAMES.get(selected_food, selected_food)]
 	for stat_id in ["hunger", "energy", "mood"]:
 		var before_value: Variant = _value(result, "%s_before" % stat_id, null)
 		var after_value: Variant = _value(result, "%s_after" % stat_id, null)
@@ -484,7 +720,7 @@ func _refresh_picnic_foods() -> void:
 
 func _start_picnic_activity(activity_id: String) -> void:
 	if activity_id == "picnic_eat":
-		picnic_body.text = "請從下方選擇 Amy 想吃的食物。"
+		picnic_body.text = "請從下方選擇 小麥 想吃的食物。"
 		return
 	_run_picnic(activity_id, "")
 
@@ -505,9 +741,9 @@ func _run_picnic(activity_id: String, food_id: String) -> void:
 		_enqueue_modal("尚未接入", "LifeLocationManager 尚未提供活動 API。", 80)
 		return
 	if not _result_success(result):
-		_enqueue_modal("現在不能進行", FAILURE_TEXT.get(_result_reason(result), "Amy 現在不適合進行這個活動。"), 80)
+		_enqueue_modal("現在不能進行", FAILURE_TEXT.get(_result_reason(result), "小麥 現在不適合進行這個活動。"), 80)
 		return
-	var story := str(_value(result, "story", _value(result, "description", "Amy 在野餐區度過了一段悠閒時光。")))
+	var story := str(_value(result, "story", _value(result, "description", "小麥 在野餐區度過了一段悠閒時光。")))
 	var changes: Dictionary = _value(result, "stat_changes", {}) as Dictionary
 	for stat_id: String in changes:
 		story += "\n%s %s" % [_stat_name(stat_id), _signed(int(changes[stat_id]))]
@@ -561,7 +797,7 @@ func _show_week6_event(event: Variant) -> void:
 		"picnic_slow_day_001": "今天什麼都沒有趕", "village_daily_life_001": "日子好像真的過起來了"
 	}
 	if titles.has(event_id):
-		_enqueue_modal(str(titles[event_id]), "Amy 的村莊生活又多了一段值得記住的日常。", 90)
+		_enqueue_modal(str(titles[event_id]), "小麥 的村莊生活又多了一段值得記住的日常。", 90)
 
 func _refresh_all() -> void:
 	if shop_window != null and shop_window.visible:

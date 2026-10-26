@@ -13,7 +13,7 @@ extends Node2D
 @onready var energy_value: Label = $CanvasLayer/AUI/MainHUD/Margin/Layout/Stats/EnergyValue
 @onready var forest_button: Button = $CanvasLayer/AUI/MainHUD/Margin/Layout/ForestButton
 @onready var fishing_button: Button = $CanvasLayer/AUI/MainHUD/Margin/Layout/FishingButton
-@onready var diary_button: Button = $CanvasLayer/AUI/DiaryButton
+@onready var diary_button: Button = $CanvasLayer/AUI/TopActions/DiaryButton
 @onready var hud_toggle_button: Button = $HUDMenuLayer/HUDToggleButton
 @onready var popup: Control = $CanvasLayer/AUI/ActivityPopup
 @onready var popup_card: PanelContainer = $CanvasLayer/AUI/ActivityPopup/Card
@@ -38,6 +38,7 @@ extends Node2D
 var _toast_tween: Tween
 var _selected_activity_id: String = ""
 var _diary_layer: CanvasLayer
+var _diary_filter := "全部"
 
 
 func _ready() -> void:
@@ -70,11 +71,22 @@ func _setup_diary_layer() -> void:
 	_diary_layer.layer = 100
 	add_child(_diary_layer)
 	diary_window.reparent(_diary_layer)
+	var filters := HBoxContainer.new()
+	filters.name = "DiaryFilters"
+	filters.add_theme_constant_override("separation", 8)
+	var layout := diary_window.get_node("Card/Margin/Layout") as VBoxContainer
+	layout.add_child(filters)
+	layout.move_child(filters, diary_scroll.get_index())
+	for filter_name in ["全部", "森林", "湖畔", "咖啡廳", "特殊事件", "收藏"]:
+		var button := Button.new()
+		button.text = filter_name
+		button.pressed.connect(_set_diary_filter.bind(filter_name))
+		filters.add_child(button)
 
 
 func _toggle_main_hud() -> void:
 	panel.visible = not panel.visible
-	hud_toggle_button.tooltip_text = "收合 Amy 資訊" if panel.visible else "展開 Amy 資訊"
+	hud_toggle_button.tooltip_text = "收合 小麥 資訊" if panel.visible else "展開 小麥 資訊"
 
 
 func _style_interface() -> void:
@@ -85,7 +97,15 @@ func _style_interface() -> void:
 	hud_toggle_button.add_theme_color_override("font_hover_color", Color("#2f482f"))
 	popup_card.add_theme_stylebox_override("panel", UIStyleFactory.panel(Color("#fffaf0"), Color("#b89559"), 28, 2, 18))
 	diary_card.add_theme_stylebox_override("panel", UIStyleFactory.panel(Color("#fffaf0"), Color("#b89559"), 28, 2, 18))
-	activity_status.add_theme_stylebox_override("panel", UIStyleFactory.panel(Color("#294b31e8"), Color("#88ac75"), 18, 2, 8))
+	activity_status.add_theme_stylebox_override("panel", UIStyleFactory.panel(Color("#fff9e9e8"), Color("#a9b58b"), 13, 1, 5))
+	activity_status.set_offsets_preset(Control.PRESET_TOP_LEFT)
+	activity_status.position = Vector2(735, 12)
+	activity_status.size = Vector2(340, 72)
+	finish_label.hide()
+	activity_title.add_theme_font_size_override("font_size", 16)
+	activity_title.add_theme_color_override("font_color", Color("#4e624a"))
+	remaining_label.add_theme_font_size_override("font_size", 14)
+	remaining_label.add_theme_color_override("font_color", Color("#6b654d"))
 	for button in [forest_button, fishing_button, start_button]:
 		button.add_theme_stylebox_override("normal", UIStyleFactory.button(Color("#507e55")))
 		button.add_theme_stylebox_override("hover", UIStyleFactory.button(Color("#659a68")))
@@ -113,8 +133,8 @@ func _update_rabbit_status(rabbit: RabbitData) -> void:
 	_set_stat(energy_bar, energy_value, rabbit.energy)
 	forest_button.disabled = rabbit.is_away
 	fishing_button.disabled = rabbit.is_away
-	forest_button.text = "Amy 外出中…" if rabbit.is_away else "森林散步"
-	fishing_button.text = "Amy 外出中…" if rabbit.is_away else "池邊釣魚"
+	forest_button.text = "小麥 外出中…" if rabbit.is_away else "森林散步"
+	fishing_button.text = "小麥 外出中…" if rabbit.is_away else "池邊釣魚"
 	var stays_home := current != null and current.activity.activity_id == "home_rest"
 	player.visible = not rabbit.is_away or stays_home
 	activity_status.visible = player.activity_manager.active_activity != null
@@ -131,9 +151,9 @@ func _signed_value(value: int) -> String:
 
 func _activity_rejection_text(reason: String) -> String:
 	match reason:
-		"too_hungry": return "Amy 現在太餓了，先讓牠吃點東西吧。"
-		"too_tired": return "Amy 現在有點累，先讓牠休息一下吧。"
-		"already_active": return "Amy 已經在進行其他活動了。"
+		"too_hungry": return "小麥 現在太餓了，先讓牠吃點東西吧。"
+		"too_tired": return "小麥 現在有點累，先讓牠休息一下吧。"
+		"already_active": return "小麥 已經在進行其他活動了。"
 		"invalid_activity": return "找不到這個活動。"
 		_: return reason if not reason.is_empty() else "現在無法開始活動。"
 
@@ -148,16 +168,16 @@ func _open_activity_popup(activity_id: String) -> void:
 		_show_toast("找不到活動")
 		return
 	_selected_activity_id = activity_id
-	var location_names := {"forest_walk": "森林", "forest_explore": "森林", "fishing": "湖邊", "home_rest": "Amy 的家"}
+	var location_names := {"forest_walk": "森林", "forest_explore": "森林", "fishing": "湖邊", "home_rest": "小麥 的家"}
 	var descriptions := {
-		"forest_walk": "讓 Amy 到森林裡散散步，呼吸新鮮空氣並放鬆心情。",
-		"forest_explore": "Amy 會前往森林較深的地方探索。",
-		"fishing": "讓 Amy 帶著釣竿到湖邊，享受安靜悠閒的釣魚時光。",
-		"home_rest": "Amy 可以留在家中好好休息，恢復精神。"
+		"forest_walk": "讓 小麥 到森林裡散散步，呼吸新鮮空氣並放鬆心情。",
+		"forest_explore": "小麥 會前往森林較深的地方探索。",
+		"fishing": "讓 小麥 帶著釣竿到湖邊，享受安靜悠閒的釣魚時光。",
+		"home_rest": "小麥 可以留在家中好好休息，恢復精神。"
 	}
 	popup_kicker.text = str(location_names.get(activity_id, "村莊")).to_upper() + " ACTIVITY"
 	popup_title.text = activity.activity_name
-	popup_description.text = str(descriptions.get(activity_id, "和 Amy 一起度過一段悠閒時光。"))
+	popup_description.text = str(descriptions.get(activity_id, "和 小麥 一起度過一段悠閒時光。"))
 	popup_details.text = "%d 秒　　體力 %s　　飢餓 %s　　心情 %s" % [
 		int(activity.duration_seconds),
 		_signed_value(-activity.energy_cost),
@@ -178,13 +198,13 @@ func _start_selected_activity() -> void:
 		return
 	popup.hide()
 	var started_activity := player.activity_manager.get_activity(_selected_activity_id)
-	_show_toast("Amy 開始%s了！" % (started_activity.activity_name if started_activity != null else "活動"))
+	_show_toast("小麥 開始%s了！" % (started_activity.activity_name if started_activity != null else "活動"))
 
 
 func _on_activity_started(active: ActiveActivityData) -> void:
 	activity_status.show()
 	var activity_locations := {"forest_walk": "森林", "forest_explore": "森林", "fishing": "湖邊", "home_rest": "家裡"}
-	activity_title.text = "Amy 正在%s · %s" % [active.activity.activity_name, str(activity_locations.get(active.activity.activity_id, "村莊"))]
+	activity_title.text = "小麥 正在%s · %s" % [active.activity.activity_name, str(activity_locations.get(active.activity.activity_id, "村莊"))]
 	_update_rabbit_status(player.get_rabbit_data())
 	_on_countdown_changed(active, active.get_remaining_seconds(TimeManager.get_now()))
 
@@ -199,10 +219,14 @@ func _on_rabbit_returned(rabbit: RabbitData) -> void:
 	activity_status.hide()
 	_update_rabbit_status(rabbit)
 	_refresh_diary()
-	_show_toast("Amy 回來了！新的故事已收進日記 ✦")
+	_show_toast("小麥 回來了！新的故事已收進日記 ✦")
 
 
 func _open_diary() -> void:
+	var book := get_node_or_null("JournalBookUI")
+	if book != null:
+		book.call("open_window")
+		return
 	_refresh_diary()
 	diary_window.show()
 	call_deferred("_scroll_diary_to_latest")
@@ -215,16 +239,35 @@ func _refresh_diary() -> void:
 	var journals := player.diary_manager.get_all_journals()
 	if journals.is_empty():
 		var empty := Label.new()
-		empty.text = "\n目前還沒有日記，\n帶 Amy 出門看看吧！"
+		empty.text = "\n目前還沒有日記，\n帶 小麥 出門看看吧！"
 		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		empty.add_theme_font_size_override("font_size", 22)
 		empty.add_theme_color_override("font_color", Color("#8f806d"))
 		diary_list.add_child(empty)
 		return
+	var shown := 0
 	for entry: JournalEntry in journals:
-		diary_list.add_child(_make_diary_entry(entry))
+		if not _diary_matches(entry): continue
+		diary_list.add_child(_make_diary_entry(entry)); shown += 1
+	if shown == 0:
+		var empty := Label.new(); empty.text = "\n這個分類還沒有日記。"; empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; empty.add_theme_font_size_override("font_size", 20); diary_list.add_child(empty)
 	if diary_window.visible:
 		call_deferred("_scroll_diary_to_latest")
+
+func _set_diary_filter(filter_name: String) -> void:
+	_diary_filter = filter_name
+	_refresh_diary()
+
+func _diary_matches(entry: JournalEntry) -> bool:
+	if _diary_filter == "全部": return true
+	var text := "%s %s %s %s %s %s" % [entry.journal_type, entry.title, entry.content, entry.location_id, entry.activity_id, entry.building_id]
+	match _diary_filter:
+		"森林": return "forest" in text or "森林" in text
+		"湖畔": return "lake" in text or "fishing" in text or "湖" in text
+		"咖啡廳": return "cafe" in text or "咖啡" in text
+		"特殊事件": return "event" in entry.journal_type or "final" in text or "ending" in text
+		"收藏": return "collection" in text or "discovery" in text or "收藏" in text or "發現" in text
+	return true
 
 
 func _scroll_diary_to_latest() -> void:

@@ -173,6 +173,28 @@ func confirm_growth_event(event_id: String) -> bool:
 
 func get_forest_growth_stage() -> int: return _progress.forest_stage
 func get_lakeside_growth_stage() -> int: return _progress.lakeside_stage
+
+func set_growth_stages_for_testing(forest_stage: int, lakeside_stage: int) -> bool:
+	if not OS.is_debug_build() or _rabbit == null:
+		return false
+	_progress.forest_stage = clampi(forest_stage, 0, 3)
+	_progress.lakeside_stage = clampi(lakeside_stage, 0, 2)
+	var required_marks: Array[String] = []
+	if _progress.forest_stage >= 1: required_marks.append("leaf_mark")
+	if _progress.forest_stage >= 2: required_marks.append("sprout_mark")
+	if _progress.forest_stage >= 3: required_marks.append("forest_stage3")
+	if _progress.lakeside_stage >= 1: required_marks.append("lake_interest")
+	if _progress.lakeside_stage >= 2: required_marks.append("lakeside_stage2")
+	for mark_id: String in required_marks:
+		if not has_growth_mark(mark_id):
+			var mark := _marks.get(mark_id) as GrowthMarkData
+			if mark != null:
+				mark.is_unlocked = true
+				mark.unlocked_at = TimeManager.get_now()
+				_rabbit.unlocked_growth_marks.append(mark.to_dict())
+	_update_tendency_levels()
+	growth_progress_changed.emit()
+	return true
 func get_forest_tendency_level() -> int: return _progress.forest_tendency_level
 func get_lakeside_tendency_level() -> int: return _progress.lakeside_tendency_level
 func get_growth_tendency(path_id: String) -> String:

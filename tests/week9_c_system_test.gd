@@ -37,7 +37,7 @@ func _runtime(cafe_completed := true) -> Dictionary:
 	return {"rabbit": rabbit, "village_data": village_data, "buildings": buildings, "growth": growth, "inventory": inventory, "residents": residents}
 
 func _test_save_version_and_roundtrip() -> void:
-	_expect(SaveData.CURRENT_VERSION == 10, "Week 9 SaveVersion must be 10")
+	_expect(SaveData.CURRENT_VERSION == 11, "Current SaveVersion must be 11")
 	var save := SaveData.new()
 	var resident := ResidentData.new()
 	resident.resident_id = "cafe_owner"
@@ -139,11 +139,11 @@ func _test_social_duplicate_guards() -> void:
 	_expect(not residents.give_resident_gift("cafe_owner", "gift_guard", "carrot", 1) and runtime.inventory.get_item_amount("carrot") == amount_after, "Same Gift Event must not give item twice")
 
 func _test_migration_regression() -> void:
-	for old_version: int in [6, 7, 8, 9, 10]:
+	for old_version: int in [6, 7, 8, 9, 10, SaveData.CURRENT_VERSION]:
 		var save := SaveData.new()
 		save.save_version = old_version
 		save.rabbits.append(RabbitData.new().to_dict())
 		var manager := SaveManager.new()
 		var migrated := manager.migrate_save_data(save)
-		_expect(migrated != null and migrated.save_version == 10, "SaveVersion %d must migrate to Week 9 / Version 10" % old_version)
+		_expect(migrated != null and migrated.save_version == SaveData.CURRENT_VERSION, "SaveVersion %d must migrate to the current version" % old_version)
 		_expect(migrated.resident_states is Dictionary, "SaveVersion %d must receive Resident structure" % old_version)

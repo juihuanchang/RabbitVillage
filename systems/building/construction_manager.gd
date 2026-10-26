@@ -42,4 +42,12 @@ func check_construction_completion() -> ConstructionResult:
 	if first: result.village_experience_reward = building_manager.get_building(record.building_id).village_experience_reward; village_manager.add_village_experience(result.village_experience_reward); result.reward_applied = true
 	record.reward_applied = result.reward_applied; data.completed_construction_ids.append(record.construction_record_id); data.construction_records.append(record.to_dict())
 	data.active_construction = {}; construction_completed.emit(result); return result
+
+func complete_active_construction_for_testing() -> ConstructionResult:
+	if not OS.is_debug_build() or not has_active_construction():
+		return null
+	var raw := data.active_construction.duplicate(true)
+	raw["ends_at"] = TimeManager.get_now() - 0.01
+	data.active_construction = raw
+	return check_construction_completion()
 func _unique_id(prefix: String) -> String: return "%s_%d_%d" % [prefix, int(TimeManager.get_now() * 1000000.0), randi_range(1000, 9999)]

@@ -4,6 +4,7 @@ const PAVILION_TEXTURE := preload("res://assets 美術、音效等素材(不放�
 const BOARD_TEXTURE := preload("res://assets 美術、音效等素材(不放程式)/buildings/notice_board.png")
 const FARM_TEXTURE := preload("res://assets 美術、音效等素材(不放程式)/buildings/carrot_farm.png")
 const COFFEE_TEXTURE := preload("res://assets 美術、音效等素材(不放程式)/buildings/coffee_shop.png")
+const CAFE_VIEW_SCENE := preload("res://scenes  場景/cafe/CafeView.tscn")
 const BUILDING_IDS := ["coffee_shop", "rest_pavilion", "notice_board", "carrot_farm"]
 const BUILDING_TITLES := {
 	"coffee_shop": "咖啡廳",
@@ -21,7 +22,7 @@ var states := {
 }
 var placements: Dictionary = {}
 var selected_id := ""
-var build_mode := true
+var build_mode := false
 var carrots := 0
 var rest_left := 0.0
 var rest_cooldown := 0.0
@@ -42,6 +43,13 @@ var modal_layer: CanvasLayer
 var card_buttons: Dictionary = {}
 var visual_root: Node2D
 var slot_positions: Array[Vector2] = []
+var cafe_layer: CanvasLayer
+var cafe_view: Control
+var village_info_window: Control
+var village_info_body: Label
+var village_info_button: Button
+var _hide_farm_shortcut := false
+var _seen_pending_village_event := ""
 
 func _ready() -> void:
 	_load_slot_positions()
@@ -57,8 +65,7 @@ func _ready() -> void:
 	# Older saves may already have completed buildings but no matching journal records.
 	call_deferred("_backfill_c_building_journals")
 	call_deferred("_backfill_c_village_event_journals")
-	if rest_left <= 0.0:
-		call_deferred("_show_first_village_event")
+	call_deferred("_show_pending_village_event")
 
 
 func _load_slot_positions() -> void:
@@ -67,24 +74,41 @@ func _load_slot_positions() -> void:
 		push_error("HomePage 缺少 BuildingSlots 節點")
 		return
 	for marker: Node in slot_root.get_children():
-		if marker is Marker2D:
+		if marker is Marker2D and slot_positions.size() < 5:
 			slot_positions.append(marker.position)
 
-func _show_village_event(title := "村莊事件：新的生活開始", story := "Amy 發現村裡多了幾個能停下腳步的地方。\n\n小休息亭已可建造；公告欄與胡蘿蔔農田會隨村莊進度解鎖。") -> void:
+func _show_village_event(title := "村莊事件：新的生活開始", story := "小麥 發現村裡多了幾個能停下腳步的地方。\n\n小休息亭已可建造；公告欄與胡蘿蔔農田會隨村莊進度解鎖。") -> void:
 	_show_actions(title, story, "去看看", func(): pass, "稍後再看", func(): pass)
 
-func _show_first_village_event() -> void:
+func _show_pending_village_event() -> void:
 	var player := _player()
-	if player != null and player.has_journal_for_village_event("village_rest_pavilion_001"):
+	if player == null or not player.has_pending_village_event():
 		return
+	var event := player.get_pending_village_event()
+	if event == null or event.event_id == _seen_pending_village_event:
+		return
+	_seen_pending_village_event = event.event_id
 	_show_actions(
-		"村莊事件：村莊的新角落",
-		"Amy 發現村莊裡多了一個適合停下腳步的角落。\n\n或許不久之後，這裡會有一座能好好休息的小亭子。",
-		"去看看",
-		Callable(self, "_record_c_village_event").bind("village_rest_pavilion_001"),
+		"村莊事件：%s" % event.title,
+		event.description,
+		"確認",
+		Callable(self, "_confirm_pending_village_event").bind(event.event_id),
 		"稍後再看",
-		func(): pass
+		func(): _seen_pending_village_event = ""
 	)
+
+func _confirm_pending_village_event(event_id: String) -> void:
+	var player := _player()
+	if player == null:
+		return
+	var result := player.confirm_village_event(event_id)
+	if result == null:
+		_seen_pending_village_event = ""
+		return
+	_record_c_village_event(event_id)
+	_sync_formal_buildings_to_view()
+	_refresh_all()
+	_show_message("新的建築已解鎖", "%s現在可以查看材料並選擇建造位置。" % _title(result.unlocked_building_id))
 
 func _process(_delta: float) -> void:
 	var now := Time.get_unix_time_from_system()
@@ -104,7 +128,7 @@ func _process(_delta: float) -> void:
 			construction_end.erase(building_id)
 			_save_village_state()
 			_refresh_all()
-			_show_village_event("村莊事件：新建築完成", "%s施工完成了！\nAmy 好奇地靠近，想看看這個新地方。" % _title(building_id))
+			_show_village_event("村莊事件：新建築完成", "%s施工完成了！\n小麥 好奇地靠近，想看看這個新地方。" % _title(building_id))
 	var remaining_second := -1
 	for building_id in construction_end:
 		remaining_second = maxi(remaining_second, ceili(maxf(0.0, float(construction_end[building_id]) - now)))
@@ -117,11 +141,13 @@ func _process(_delta: float) -> void:
 			construction_status_label.text = "🏗 施工中：剩餘 %d 秒" % remaining_second
 	var player := _player()
 	if player != null:
+		if player.has_pending_village_event() and _seen_pending_village_event.is_empty():
+			call_deferred("_show_pending_village_event")
 		var previous_rest := rest_left
 		rest_left = player.get_rest_pavilion_use_remaining()
 		rest_cooldown = player.get_rest_pavilion_cooldown_remaining()
 		if previous_rest > 0.0 and rest_left <= 0.0:
-			_show_message("休息完成", "Amy 休息得很好！\n心情 +8　體力 +3　親密度 +1")
+			_show_message("休息完成", "小麥 休息得很好！\n心情 +8　體力 +3　親密度 +1")
 		_refresh_rest_hint()
 	if player != null:
 		var previous_farm_state := farm_state
@@ -205,15 +231,24 @@ func _create_layers() -> void:
 	modal_layer.name = "BuildingModalLayer"
 	modal_layer.layer = 40
 	add_child(modal_layer)
+	cafe_layer = CanvasLayer.new()
+	cafe_layer.name = "CafeSceneLayer"
+	cafe_layer.layer = 80
+	add_child(cafe_layer)
 
 func _create_toolbar() -> void:
-	var toggle := Button.new()
-	toggle.text = "🏗  村莊建築"
-	toggle.position = Vector2(1390, 48)
-	toggle.size = Vector2(240, 58)
-	toggle.add_theme_font_size_override("font_size", 19)
-	toggle.pressed.connect(_toggle_build_mode)
-	slot_layer.add_child(toggle)
+	var top_actions := get_parent().get_node_or_null("CanvasLayer/AUI/TopActions") as HBoxContainer
+	if top_actions == null:
+		push_error("HomePage 缺少 TopActions 容器")
+	else:
+		var building_button := _create_top_action_button("BuildingButton", "🏗", "建築", 190)
+		building_button.pressed.connect(_toggle_build_mode)
+		top_actions.add_child(building_button)
+		top_actions.move_child(building_button, 0)
+		village_info_button = _create_top_action_button("VillageInfoButton", "🏡", "村莊資訊", 230)
+		village_info_button.pressed.connect(_open_village_info)
+		top_actions.add_child(village_info_button)
+		top_actions.move_child(village_info_button, 1)
 	toolbar = PanelContainer.new()
 	toolbar.position = Vector2(330, 885)
 	toolbar.size = Vector2(1260, 165)
@@ -229,7 +264,7 @@ func _create_toolbar() -> void:
 	box.add_theme_constant_override("separation", 8)
 	margin.add_child(box)
 	hint = Label.new()
-	hint.text = "選擇建築後，再點擊發亮的空地。"
+	hint.text = "可建造建築｜先選擇建築，再查看詳細資訊。"
 	hint.add_theme_font_size_override("font_size", 18)
 	hint.add_theme_color_override("font_color", Color("#574b3b"))
 	box.add_child(hint)
@@ -243,18 +278,141 @@ func _create_toolbar() -> void:
 		button.pressed.connect(_select_building.bind(id))
 		row.add_child(button)
 		card_buttons[id] = button
-	var test := Button.new()
-	test.text = "測試：解鎖全部"
-	test.custom_minimum_size = Vector2(180, 86)
-	test.pressed.connect(_unlock_test_buildings)
-	row.add_child(test)
+	_create_village_info_window()
+
+func _create_top_action_button(node_name: String, icon_text: String, label_text: String, minimum_width: float) -> Button:
+	var button := Button.new()
+	button.name = node_name
+	button.custom_minimum_size = Vector2(minimum_width, 64)
+	button.size_flags_horizontal = Control.SIZE_SHRINK_END
+	button.text = ""
+	var content := HBoxContainer.new()
+	content.name = "Content"
+	content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.alignment = BoxContainer.ALIGNMENT_CENTER
+	content.add_theme_constant_override("separation", 10)
+	button.add_child(content)
+	var icon := Label.new()
+	icon.name = "Icon"
+	icon.custom_minimum_size = Vector2(28, 28)
+	icon.text = icon_text
+	icon.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	icon.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	icon.add_theme_font_size_override("font_size", 22)
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.add_child(icon)
+	var label := Label.new()
+	label.name = "Text"
+	label.text = label_text
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", 20)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.add_child(label)
+	return button
 
 func _toggle_build_mode() -> void:
 	build_mode = not build_mode
+	var journey := get_parent().get_node_or_null("LifeJourneyUI")
+	if journey != null and journey.has_method("close_all"):
+		journey.call("close_all")
 	if not build_mode:
 		selected_id = ""
 		_clear_build_slots()
 	_refresh_all()
+
+func _create_village_info_window() -> void:
+	village_info_window = UIComponentFactory.window_root(modal_layer, "VillageInfoWindow", 0.5)
+	var card := UIComponentFactory.card(village_info_window, Vector2(600, 245), Vector2(720, 500))
+	var box := UIComponentFactory.margin_vbox(card, 32, 18)
+	var header := HBoxContainer.new(); box.add_child(header)
+	var title := _label_for_info("村莊資訊", 30, Color("#58402b")); title.size_flags_horizontal = Control.SIZE_EXPAND_FILL; header.add_child(title)
+	var close := Button.new(); close.text = "關閉"; close.custom_minimum_size = Vector2(120, 48); close.pressed.connect(village_info_window.hide); header.add_child(close)
+	village_info_body = _label_for_info("", 21, Color("#52604a")); village_info_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; village_info_body.size_flags_vertical = Control.SIZE_EXPAND_FILL; box.add_child(village_info_body)
+
+func _open_village_info() -> void:
+	var player := _player()
+	if player == null: return
+	var completed := 0
+	for raw: Dictionary in player.village_data.building_records.values():
+		if str(raw.get("state", "")) == BuildingState.COMPLETED: completed += 1
+	var residents := player.get_resident_count() if player.has_method("get_resident_count") else 0
+	var next_goal := "繼續陪小麥生活，等待新的村莊故事。"
+	if not player.building_manager.is_building_completed("coffee_shop"): next_goal = "收集材料，完成咖啡廳。"
+	village_info_body.text = "已完成建築　%d\n\n村莊階段　%d\n\n已入住居民　%d\n\n下一個村莊目標\n%s" % [completed, player.get_village_level(), residents, next_goal]
+	build_mode = false; _refresh_all(); village_info_window.show()
+
+func open_village_info_from_hotspot() -> bool:
+	if village_info_window == null:
+		return false
+	_open_village_info()
+	return village_info_window.visible
+
+func open_farm_from_hotspot() -> bool:
+	var player := _player()
+	if player == null:
+		return false
+	_sync_formal_buildings_to_view()
+	if not player.building_manager.is_building_completed("carrot_farm"):
+		_show_message("小菜園尚未開放", _unlock_hint("carrot_farm"))
+		return true
+	_open_farm_popup()
+	return true
+
+func hide_village_shortcut() -> void:
+	if village_info_button != null:
+		village_info_button.hide()
+
+func hide_farm_shortcut() -> void:
+	_hide_farm_shortcut = true
+	_refresh_visuals()
+
+func _building_detail(id: String) -> String:
+	var player := _player(); var definition: BuildingData = player.get_building(id) if player != null else null
+	if definition == null: return "這棟建築的資料還在整理。"
+	var lines: Array[String] = [_building_description(id), "", "解鎖條件：%s" % _unlock_hint(id), "", "建造需求"]
+	lines.append("金幣　%d / %d" % [player.get_coin_amount(), definition.coin_cost])
+	for item_id: String in definition.material_costs:
+		var need := int(definition.material_costs[item_id]); var owned := player.get_item_amount(item_id)
+		lines.append("%s　%d / %d%s" % [_material_name(item_id), owned, need, "　（還缺 %d）" % (need-owned) if owned < need else ""])
+	lines.append(""); lines.append("建造時間　30 秒（測試設定）")
+	return "\n".join(lines)
+
+func _building_description(id: String) -> String:
+	return {"coffee_shop":"一間能讓小麥喝熱飲、幫忙與休息的小咖啡廳。","rest_pavilion":"適合在散步後停下來休息的小亭。","notice_board":"記著村莊每天消息的公告欄。","carrot_farm":"可以照顧與收成胡蘿蔔的農田。"}.get(id,"村莊的新生活角落。")
+func _unlock_hint(id: String) -> String:
+	if states.get(id, BuildingState.LOCKED) != BuildingState.LOCKED: return "已解鎖"
+	return {
+		"coffee_shop":"完成「村莊生活擴展」事件、累積 5 次活動，並持有 50 金幣與 5 根樹枝，等待咖啡師到來。",
+		"rest_pavilion":"確認首次村莊事件「村莊的新角落」。",
+		"notice_board":"村莊達到階段 1，並完成至少 2 次活動。",
+		"carrot_farm":"村莊達到階段 2、完成至少 4 次活動，且小休息亭完工並使用 1 次。"
+	}.get(id,"繼續陪小麥生活後解鎖。")
+func _can_afford(id: String) -> bool:
+	var player := _player(); var definition: BuildingData = player.get_building(id) if player != null else null
+	if definition == null or player.get_coin_amount() < definition.coin_cost: return false
+	for item_id: String in definition.material_costs:
+		if player.get_item_amount(item_id) < int(definition.material_costs[item_id]): return false
+	return true
+func _material_name(id: String) -> String: return {"twig":"樹枝","driftwood":"漂流木","small_stone":"小石頭","leaf":"葉子"}.get(id,id)
+func _label_for_info(text: String, size: int, color: Color) -> Label: var label:=Label.new(); label.text=text; label.add_theme_font_size_override("font_size",size); label.add_theme_color_override("font_color",color); return label
+
+func _open_cafe() -> void:
+	if cafe_view == null:
+		cafe_view = CAFE_VIEW_SCENE.instantiate() as Control
+		cafe_view.back_requested.connect(cafe_view.hide)
+		cafe_view.activity_requested.connect(_start_cafe_activity)
+		cafe_layer.add_child(cafe_view)
+	cafe_view.set_activity_enabled(true)
+	cafe_view.show()
+
+func _start_cafe_activity(activity_id: String) -> void:
+	var player := _player()
+	if player == null or not player.has_method("start_cafe_activity"): return
+	var result: Variant = player.call("start_cafe_activity", activity_id)
+	if result is Dictionary and bool(result.get("ok", false)):
+		cafe_view.hide(); _show_message("咖啡廳活動開始", "小麥開始了新的咖啡廳活動。")
+	else: _show_message("現在無法開始", str(result.get("reason", "請稍後再試")) if result is Dictionary else "請稍後再試")
 
 func _clear_build_slots() -> void:
 	for child in slot_layer.get_children():
@@ -290,28 +448,22 @@ func _create_construction_status() -> void:
 	panel.hide()
 	panel.name = "ConstructionStatus"
 
-func _unlock_test_buildings() -> void:
-	states.notice_board = BuildingState.AVAILABLE
-	states.carrot_farm = BuildingState.AVAILABLE
-	hint.text = "測試用：公告欄與胡蘿蔔農田已解鎖。"
-	_record_c_village_event("village_notice_board_001")
-	_record_c_village_event("village_small_farm_001")
-	_save_village_state()
-	_refresh_all()
-
 func _select_building(id: String) -> void:
 	if states[id] == BuildingState.LOCKED:
-		_show_message("尚未解鎖", "這棟建築會在後續村莊進度解鎖。\n現在先用「測試：解鎖全部」查看 A 的介面。")
+		_show_actions("%s｜尚未解鎖" % _title(id), _building_detail(id), "知道了", func(): pass, "關閉", func(): pass)
 		return
-	if id == "coffee_shop" and states[id] == BuildingState.COMPLETED:
-		_confirm_reclaim_coffee()
+	if states[id] == BuildingState.COMPLETED:
+		_open_building(id)
 		return
-	if states[id] == BuildingState.COMPLETED or states[id] == BuildingState.CONSTRUCTING:
-		_confirm_reclaim_building(id)
+	if states[id] == BuildingState.CONSTRUCTING:
+		_show_message("施工中", "%s還在施工，關閉遊戲後倒數也會繼續。" % _title(id))
 		return
+	_show_actions("建築詳細資訊", _building_detail(id), "選擇地點", _enter_placement.bind(id), "返回", func(): pass)
+
+func _enter_placement(id: String) -> void:
 	selected_id = id
 	build_mode = true
-	hint.text = "已選擇%s，請點擊一塊發亮空地。" % _title(id)
+	hint.text = "已選擇%s，請點擊地圖上發亮的空地。" % _title(id)
 	_refresh_all()
 
 func _refresh_all() -> void:
@@ -333,12 +485,12 @@ func _refresh_all() -> void:
 
 func _building_card_text(id: String, state: String) -> String:
 	if state == BuildingState.LOCKED:
-		return "%s\n🔒 尚未解鎖" % _title(id)
+		return "%s\n尚未解鎖" % _title(id)
 	if state == BuildingState.CONSTRUCTING:
-		return "%s ×0\n施工中・點擊取消" % _title(id)
+		return "%s\n施工中" % _title(id)
 	if state == BuildingState.COMPLETED:
-		return "%s ×0\n點擊收回" % _title(id)
-	return "%s ×1\n可建造" % _title(id)
+		return "%s\n已完工・點擊使用" % _title(id)
+	return "%s\n%s" % [_title(id), "可建造" if _can_afford(id) else "材料不足"]
 
 func _occupied_slot_indices() -> Array[int]:
 	var occupied: Array[int] = []
@@ -382,7 +534,6 @@ func _finish_build_at_slot(building_id: String, index: int) -> void:
 	var player := _player()
 	if player == null:
 		return
-	player.building_manager.unlock_building(building_id)
 	var placed := player.place_building(building_id, _slot_id_from_index(index))
 	if not bool(placed.get("ok", false)):
 		hint.text = str(placed.get("reason", "Unable to place building"))
@@ -467,6 +618,8 @@ func _refresh_visuals() -> void:
 	for child in visual_root.get_children():
 		child.queue_free()
 	for id in placements:
+		if id == "carrot_farm" and _hide_farm_shortcut:
+			continue
 		_add_building_visual(id, int(placements[id]))
 	# 施工完成時間由 construction_end 與主存檔管理。
 
@@ -516,7 +669,7 @@ func _open_building(id: String) -> void:
 	if states[id] == BuildingState.CONSTRUCTING:
 		_show_message("施工中", "%s尚在施工中，完成後就能使用。" % _title(id))
 	elif id == "coffee_shop":
-		_show_message("咖啡廳", "咖啡廳已併入村莊建築清單。\n目前保留既有建築與位置；後續功能會再接入。")
+		_open_cafe()
 	elif id == "rest_pavilion":
 		_open_rest_popup()
 	elif id == "notice_board":
@@ -525,7 +678,7 @@ func _open_building(id: String) -> void:
 		_open_farm_popup()
 
 func _open_rest_popup() -> void:
-	var text := "Amy 可以在這裡稍作休息。\n\n效果\n心情 +8　體力 +3　親密度 +1\n\n休息 %s" % ("進行中：%.0f 秒" % rest_left if rest_left > 0 else ("冷卻中：%.0f 秒" % rest_cooldown if rest_cooldown > 0 else "可使用"))
+	var text := "小麥 可以在這裡稍作休息。\n\n效果\n心情 +8　體力 +3　親密度 +1\n\n休息 %s" % ("進行中：%.0f 秒" % rest_left if rest_left > 0 else ("冷卻中：%.0f 秒" % rest_cooldown if rest_cooldown > 0 else "可使用"))
 	_show_actions("小休息亭", text, "休息 30 秒", func():
 		var player := _player()
 		if player == null:
@@ -536,12 +689,12 @@ func _open_rest_popup() -> void:
 		else:
 			rest_left = player.get_rest_pavilion_use_remaining()
 			rest_cooldown = player.get_rest_pavilion_cooldown_remaining()
-			_show_message("開始休息", "Amy 正在小休息亭休息 30 秒。")
+			_show_message("開始休息", "小麥 正在小休息亭休息 30 秒。")
 	, "取消", func(): pass)
 
 func _refresh_rest_hint() -> void:
 	if rest_left > 0.0:
-		hint.text = "Amy 正在小休息亭休息：%.0f 秒" % rest_left
+		hint.text = "小麥 正在小休息亭休息：%.0f 秒" % rest_left
 
 func _open_notice_popup() -> void:
 	var player := _player()
@@ -726,7 +879,7 @@ func _open_farm_popup() -> void:
 			if result != null:
 				carrots = player.get_carrot_amount(); farm_state = LEGACY_FARM_SPROUT; farm_left = player.get_farm_remaining_seconds()
 				_refresh_all()
-				_show_village_event("村莊事件：胡蘿蔔收成", "Amy 把剛成熟的胡蘿蔔收進籃子。\n\n獲得胡蘿蔔 ×10！\n收成故事已收進 Amy 的日記。")
+				_show_village_event("村莊事件：胡蘿蔔收成", "小麥 把剛成熟的胡蘿蔔收進籃子。\n\n獲得胡蘿蔔 ×10！\n收成故事已收進 小麥 的日記。")
 			else:
 				_show_message("目前不能收成", "農田尚未成熟，請稍後再試。")
 	, "關閉", func(): pass)

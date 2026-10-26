@@ -8,6 +8,7 @@ var _item_data: Dictionary = {}
 var _entries: Dictionary = {}
 
 func _init() -> void:
+	_register_item(ItemData.create("small_rice_ball", "小飯糰", "food", true))
 	_register_item(ItemData.create("carrot", "Carrot", "food", true))
 	_register_item(ItemData.create("leaf", "Leaf", "material"))
 	_register_item(ItemData.create("twig", "Twig", "material"))

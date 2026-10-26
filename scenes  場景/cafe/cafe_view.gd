@@ -5,8 +5,8 @@ signal back_requested
 signal activity_requested(activity_id: String)
 
 const ACTIVITY_DATA := {
-	"cafe_hot_drink": {"name": "喝熱飲", "description": "Amy 在窗邊慢慢喝一杯熱飲。", "duration": 30, "need": "不消耗體力", "result": "心情 +8　飢餓 +3"},
-	"cafe_help_serve": {"name": "幫忙端飲料", "description": "Amy 幫咖啡師把飲料送到客人桌邊。", "duration": 30, "need": "體力至少 5", "result": "體力 -4　心情 +3　金幣 +6"},
+	"cafe_hot_drink": {"name": "喝熱飲", "description": "小麥 在窗邊慢慢喝一杯熱飲。", "duration": 30, "need": "不消耗體力", "result": "心情 +8　飢餓 +3"},
+	"cafe_help_serve": {"name": "幫忙端飲料", "description": "小麥 幫咖啡師把飲料送到客人桌邊。", "duration": 30, "need": "體力至少 5", "result": "體力 -4　心情 +3　金幣 +6"},
 	"cafe_relax": {"name": "安靜坐一下", "description": "找個安靜角落，聽著杯盤輕響休息片刻。", "duration": 30, "need": "無", "result": "心情 +6　體力 +3"}
 }
 
@@ -60,7 +60,7 @@ func _build_interface() -> void:
 	var heading := _label("村莊咖啡廳", 36, Color("#563d2b"))
 	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header_box.add_child(heading)
-	header_box.add_child(_label("Amy 的新生活場所", 20, Color("#76624c")))
+	header_box.add_child(_label("小麥 的新生活場所", 20, Color("#76624c")))
 	var back := _button("返回村莊")
 	back.custom_minimum_size = Vector2(180, 58)
 	back.pressed.connect(func() -> void: back_requested.emit())
@@ -85,7 +85,7 @@ func _build_interface() -> void:
 		button.pressed.connect(_select_activity.bind(activity_id))
 		left_box.add_child(button)
 		activity_buttons[activity_id] = button
-	experience_hint = _label("Amy 還在熟悉這間咖啡廳。", 19, Color("#496249"))
+	experience_hint = _label("小麥 還在熟悉這間咖啡廳。", 19, Color("#496249"))
 	experience_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	experience_hint.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	left_box.add_child(experience_hint)

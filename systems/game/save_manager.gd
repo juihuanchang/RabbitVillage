@@ -3,9 +3,17 @@ extends Node
 
 signal save_failed(message: String)
 
-const SAVE_PATH := "user://save.json"
-const SAVE_BACKUP_PATH := "user://save_backup.json"
-const SAVE_TEMP_PATH := "user://save_temp.json"
+const FORMAL_SAVE_PATH := "user://save.json"
+const FORMAL_SAVE_BACKUP_PATH := "user://save_backup.json"
+const FORMAL_SAVE_TEMP_PATH := "user://save_temp.json"
+const DEV_SAVE_PATH := "user://save_dev.json"
+const DEV_SAVE_BACKUP_PATH := "user://save_dev_backup.json"
+const DEV_SAVE_TEMP_PATH := "user://save_dev_temp.json"
+
+var _developer_test_mode := false
+var _save_path := FORMAL_SAVE_PATH
+var _save_backup_path := FORMAL_SAVE_BACKUP_PATH
+var _save_temp_path := FORMAL_SAVE_TEMP_PATH
 
 var _rabbit_manager: RabbitManager
 var _diary_manager: DiaryManager
@@ -26,6 +34,7 @@ var _building_manager: BuildingManager
 var _construction_manager: ConstructionManager
 var _village_manager: VillageManager
 var _resident_manager: ResidentManager
+var _travel_manager: TravelManager
 
 var resource_history_manager := ResourceHistoryManager.new()
 var life_history_manager := LifeHistoryManager.new()
@@ -45,6 +54,27 @@ var _week5_runtime_ready := false
 var _week5_signals_connected := false
 var _week8_runtime_signature := ""
 var _week8_processing := false
+
+func configure_developer_test_mode(enabled: bool) -> void:
+	_developer_test_mode = enabled and OS.is_debug_build()
+	_save_path = DEV_SAVE_PATH if _developer_test_mode else FORMAL_SAVE_PATH
+	_save_backup_path = DEV_SAVE_BACKUP_PATH if _developer_test_mode else FORMAL_SAVE_BACKUP_PATH
+	_save_temp_path = DEV_SAVE_TEMP_PATH if _developer_test_mode else FORMAL_SAVE_TEMP_PATH
+
+func is_developer_test_mode() -> bool:
+	return _developer_test_mode
+
+func get_active_save_paths() -> Dictionary:
+	return {"primary": _save_path, "backup": _save_backup_path, "temp": _save_temp_path}
+
+func reset_active_save_files_for_testing() -> bool:
+	if not _developer_test_mode or not OS.is_debug_build():
+		return false
+	for path: String in [_save_path, _save_backup_path, _save_temp_path]:
+		if FileAccess.file_exists(path):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	_loaded_save = null
+	return true
 
 func setup(
 	rabbit_manager: RabbitManager,
@@ -258,6 +288,7 @@ func _discover_week5_runtime_managers() -> void:
 	var construction_variant: Variant = parent_node.get("construction_manager")
 	var village_variant: Variant = parent_node.get("village_manager")
 	var resident_variant: Variant = parent_node.get("resident_manager")
+	var travel_variant: Variant = parent_node.get("travel_manager")
 	if inventory_variant is InventoryManager:
 		_inventory_manager = inventory_variant
 	if currency_variant is CurrencyManager:
@@ -276,6 +307,7 @@ func _discover_week5_runtime_managers() -> void:
 	if construction_variant is ConstructionManager: _construction_manager = construction_variant
 	if village_variant is VillageManager: _village_manager = village_variant
 	if resident_variant is ResidentManager: _resident_manager = resident_variant
+	if travel_variant is TravelManager: _travel_manager = travel_variant
 
 func _connect_week5_signals() -> void:
 	if _week5_signals_connected:
@@ -334,6 +366,10 @@ func _connect_week5_signals() -> void:
 		_resident_manager.resident_letter_received.connect(_on_week9_letter_received)
 		_resident_manager.resident_invitation_changed.connect(_on_week9_invitation_changed)
 		_resident_manager.resident_progress_changed.connect(_on_week9_resident_progress_changed)
+	if _travel_manager != null:
+		_travel_manager.travel_preparation_changed.connect(func(_preparation: TravelPreparationData) -> void: save_game())
+		_travel_manager.travel_started.connect(func(_active: ActiveTravelData) -> void: save_game())
+		_travel_manager.travel_completed.connect(func(_history: TravelHistoryEntry) -> void: save_game())
 	_week5_signals_connected = true
 
 func _apply_loaded_week5_runtime() -> void:
@@ -353,6 +389,8 @@ func _apply_loaded_week5_runtime() -> void:
 	if _life_location_manager != null:
 		var rabbits := _rabbit_manager.get_all_rabbits()
 		if not rabbits.is_empty(): _life_location_manager.setup(rabbits[0], _food_manager, _loaded_save.life_location_state)
+	if _travel_manager != null:
+		_travel_manager.setup(_inventory_manager, _loaded_save.travel_preparation, _loaded_save.active_travel, _loaded_save.travel_history)
 	_apply_growth_progress(_loaded_save.growth_path_progress)
 	_restore_reward_guard(_loaded_save.reward_history)
 	_restore_life_event_state(_loaded_save)
@@ -469,6 +507,10 @@ func _capture_week5_runtime(save: SaveData) -> void:
 	if _cooking_manager != null: save.cooking_state = _cooking_manager.to_dict()
 	if _food_manager != null: save.food_runtime_state = _food_manager.to_dict()
 	if _life_location_manager != null: save.life_location_state = _life_location_manager.to_dict()
+	if _travel_manager != null:
+		save.travel_preparation = _travel_manager.preparation_to_dict()
+		save.active_travel = _travel_manager.active_travel_to_dict()
+		save.travel_history = _travel_manager.history_to_array()
 
 func _capture_week5_from_loaded(save: SaveData) -> void:
 	if _loaded_save == null:
@@ -486,6 +528,9 @@ func _capture_week5_from_loaded(save: SaveData) -> void:
 	save.cooking_state = _loaded_save.cooking_state.duplicate(true)
 	save.food_runtime_state = _loaded_save.food_runtime_state.duplicate(true)
 	save.life_location_state = _loaded_save.life_location_state.duplicate(true)
+	save.travel_preparation = _loaded_save.travel_preparation.duplicate(true)
+	save.active_travel = _loaded_save.active_travel.duplicate(true)
+	save.travel_history = _loaded_save.travel_history.duplicate(true)
 	save.growth_path_progress = _loaded_save.growth_path_progress.duplicate(true)
 	save.growth_path_history = _loaded_save.growth_path_history.duplicate(true)
 	save.life_event_history = _loaded_save.life_event_history.duplicate(true)
@@ -1593,10 +1638,10 @@ func _restore_activity(save: SaveData, rabbit: RabbitData) -> void:
 	rabbit.current_state = ""
 
 func _load() -> SaveData:
-	var primary := _read(SAVE_PATH)
+	var primary := _read(_save_path)
 	if primary != null:
 		return primary
-	return _read(SAVE_BACKUP_PATH)
+	return _read(_save_backup_path)
 
 func _read(path: String) -> SaveData:
 	if not FileAccess.file_exists(path):
@@ -1641,11 +1686,11 @@ func _has_dependencies() -> bool:
 	return _rabbit_manager != null and _diary_manager != null and _activity_manager != null
 
 func _backup_valid_primary() -> void:
-	if not FileAccess.file_exists(SAVE_PATH) or not _is_valid_save_file(SAVE_PATH):
+	if not FileAccess.file_exists(_save_path) or not _is_valid_save_file(_save_path):
 		return
-	var source := ProjectSettings.globalize_path(SAVE_PATH)
-	var destination := ProjectSettings.globalize_path(SAVE_BACKUP_PATH)
-	if FileAccess.file_exists(SAVE_BACKUP_PATH):
+	var source := ProjectSettings.globalize_path(_save_path)
+	var destination := ProjectSettings.globalize_path(_save_backup_path)
+	if FileAccess.file_exists(_save_backup_path):
 		DirAccess.remove_absolute(destination)
 	DirAccess.copy_absolute(source, destination)
 
@@ -1662,13 +1707,13 @@ func _is_valid_save_file(path: String) -> bool:
 	return save.is_supported_version()
 
 func _write(save: SaveData) -> bool:
-	var file := FileAccess.open(SAVE_TEMP_PATH, FileAccess.WRITE)
+	var file := FileAccess.open(_save_temp_path, FileAccess.WRITE)
 	if file == null:
 		return false
 	file.store_string(JSON.stringify(save.to_dict(), "\t"))
 	file.close()
-	var temp := ProjectSettings.globalize_path(SAVE_TEMP_PATH)
-	var destination := ProjectSettings.globalize_path(SAVE_PATH)
-	if FileAccess.file_exists(SAVE_PATH):
+	var temp := ProjectSettings.globalize_path(_save_temp_path)
+	var destination := ProjectSettings.globalize_path(_save_path)
+	if FileAccess.file_exists(_save_path):
 		DirAccess.remove_absolute(destination)
 	return DirAccess.rename_absolute(temp, destination) == OK

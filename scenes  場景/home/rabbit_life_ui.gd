@@ -1,20 +1,24 @@
 extends Node
 
-const ITEM_ORDER := ["carrot", "leaf", "twig", "small_stone", "driftwood"]
+const WAREHOUSE_ART := preload("res://assets 美術、音效等素材(不放程式)/ui 介面/inventory_warehouse.png")
+const WAREHOUSE_SIZE := Vector2(1536, 1024)
+const WAREHOUSE_DISPLAY_SCALE := 0.9
+
+const ITEM_ORDER := ["small_rice_ball", "leaf", "twig", "small_stone", "driftwood"]
 const ITEM_NAMES := {
-	"carrot": "胡蘿蔔", "leaf": "葉子", "twig": "小樹枝",
+	"small_rice_ball": "小飯糰", "carrot": "胡蘿蔔", "leaf": "葉子", "twig": "小樹枝",
 	"small_stone": "小石頭", "driftwood": "漂流木"
 }
 const ITEM_CATEGORY := {
-	"carrot": "food", "leaf": "material", "twig": "material",
+	"small_rice_ball": "food", "carrot": "food", "leaf": "material", "twig": "material",
 	"small_stone": "material", "driftwood": "material"
 }
 const ITEM_DESCRIPTIONS := {
-	"carrot": "村莊農田收成的新鮮胡蘿蔔。",
-	"leaf": "Amy 從森林帶回來的一片葉子。",
-	"twig": "Amy 從森林帶回來的小樹枝。",
-	"small_stone": "Amy 探索森林時發現的圓潤小石頭。",
-	"driftwood": "Amy 在湖畔撿到、被水磨得光滑的漂流木。"
+	"small_rice_ball": "方便攜帶的小份飯糰。", "carrot": "村莊農田收成的新鮮胡蘿蔔。",
+	"leaf": "小麥 從森林帶回來的一片葉子。",
+	"twig": "小麥 從森林帶回來的小樹枝。",
+	"small_stone": "小麥 探索森林時發現的圓潤小石頭。",
+	"driftwood": "小麥 在湖畔撿到、被水磨得光滑的漂流木。"
 }
 const SOURCE_NAMES := {
 	"forest_walk": "森林散步", "forest_explore": "森林探索", "fishing": "湖畔釣魚",
@@ -29,17 +33,18 @@ const LIFE_TITLES := {
 	"village_life_expands_001": "村莊的生活變豐富了"
 }
 const LIFE_BODIES := {
-	"life_leaf_collection_001": "Amy 把一路帶回來的葉子排在窗邊。\n每一片，都像一段森林裡的小小日常。",
-	"life_twig_collection_001": "小樹枝慢慢累積成了一個溫暖的小角落。\nAmy 好像已經想好要怎麼珍惜它們了。",
-	"life_stone_collection_001": "Amy 把小石頭一顆顆放好。\n那些不起眼的發現，也成了生活的一部分。",
-	"life_driftwood_collection_001": "漂流木留下了湖水的痕跡。\nAmy 每次看見它們，都會想起安靜的水面。",
-	"village_life_expands_001": "餵食、收集與外出的回憶，讓 Amy 的村莊有了更多生活的氣息。"
+	"life_leaf_collection_001": "小麥 把一路帶回來的葉子排在窗邊。\n每一片，都像一段森林裡的小小日常。",
+	"life_twig_collection_001": "小樹枝慢慢累積成了一個溫暖的小角落。\n小麥 好像已經想好要怎麼珍惜它們了。",
+	"life_stone_collection_001": "小麥 把小石頭一顆顆放好。\n那些不起眼的發現，也成了生活的一部分。",
+	"life_driftwood_collection_001": "漂流木留下了湖水的痕跡。\n小麥 每次看見它們，都會想起安靜的水面。",
+	"village_life_expands_001": "餵食、收集與外出的回憶，讓 小麥 的村莊有了更多生活的氣息。"
 }
 
 var player: RabbitCharacter
 var hud_layer: CanvasLayer
 var modal_layer: CanvasLayer
 var toolbar: PanelContainer
+var backpack_button: Button
 var coin_label: Label
 var needs_label: Label
 var inventory_window: Control
@@ -47,7 +52,20 @@ var inventory_title: Label
 var inventory_list: VBoxContainer
 var detail_title: Label
 var detail_body: Label
+var detail_icon: TextureRect
+var detail_title_decoration: ColorRect
+var detail_amount: Label
+var detail_description: Label
+var detail_first: Label
+var detail_total: Label
 var feed_button: Button
+var inventory_tabs: Dictionary = {}
+var inventory_item_buttons: Dictionary = {}
+var inventory_item_selection_overlays: Dictionary = {}
+var inventory_artwork_root: Control
+var category_selection_overlay: Panel
+var item_selection_overlay: Panel
+var inventory_slot_ids: Array[String] = []
 var sprout_mark: Sprite2D
 var tendency_window: Control
 var tendency_body: Label
@@ -96,15 +114,19 @@ func _create_toolbar() -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 10)
 	toolbar.add_child(row)
-	var inventory_button := _button("🎒 背包")
-	inventory_button.pressed.connect(_open_inventory)
-	row.add_child(inventory_button)
+	backpack_button = _button("🎒 背包")
+	backpack_button.name = "BackpackButton"
+	backpack_button.pressed.connect(_open_inventory)
+	row.add_child(backpack_button)
 	var tendency_button := _button("🌿 生活傾向")
 	tendency_button.pressed.connect(_open_tendency)
 	row.add_child(tendency_button)
 	var album_button := _button("📖 成長相簿")
 	album_button.pressed.connect(_open_album)
 	row.add_child(album_button)
+	var resume_button := _button("小麥的生活履歷")
+	resume_button.pressed.connect(_open_life_resume)
+	row.add_child(resume_button)
 	coin_label = Label.new()
 	coin_label.custom_minimum_size = Vector2(120, 44)
 	coin_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -149,52 +171,113 @@ func _refresh_growth_appearance() -> void:
 
 func _create_inventory_window() -> void:
 	inventory_window = _window_root("InventoryWindow")
-	var card := _card(inventory_window, Vector2(430, 155), Vector2(1060, 730))
-	var layout := _margin_vbox(card, 28)
-	var header := HBoxContainer.new()
-	layout.add_child(header)
-	inventory_title = _title("背包 · 食物")
-	inventory_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(inventory_title)
-	var close := _button("關閉")
+	inventory_artwork_root = Control.new()
+	inventory_artwork_root.name = "ArtworkRoot"
+	inventory_artwork_root.size = WAREHOUSE_SIZE
+	inventory_artwork_root.mouse_filter = Control.MOUSE_FILTER_STOP
+	inventory_window.add_child(inventory_artwork_root)
+	var artwork := TextureRect.new()
+	artwork.name = "WarehouseArtwork"
+	artwork.texture = WAREHOUSE_ART
+	artwork.size = WAREHOUSE_SIZE
+	artwork.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	artwork.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	artwork.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	inventory_artwork_root.add_child(artwork)
+	# The clean artwork keeps all category tabs unselected. A single dynamic
+	# overlay below is therefore sufficient for every category.
+	category_selection_overlay = _add_warehouse_panel(Rect2(68, 211, 202, 81), Color("#dce8bd66"), Color("#829663"), 24, 2)
+	item_selection_overlay = null
+	for spec in [["food", Rect2(68, 211, 202, 81)], ["material", Rect2(278, 211, 202, 81)], ["memory", Rect2(489, 211, 205, 81)]]:
+		var tab := _transparent_button(spec[1], "切換%s" % spec[0])
+		tab.pressed.connect(_show_category.bind(spec[0]))
+		inventory_tabs[spec[0]] = tab
+	var close := _transparent_button(Rect2(1252, 95, 220, 82), "關閉")
 	close.pressed.connect(func() -> void: inventory_window.hide())
-	header.add_child(close)
-	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 8)
-	layout.add_child(tabs)
-	for spec in [["食物", "food"], ["素材", "material"], ["紀念品", "memory"]]:
-		var tab := _button(spec[0])
-		tab.pressed.connect(_show_category.bind(spec[1]))
-		tabs.add_child(tab)
-	var columns := HBoxContainer.new()
-	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	columns.add_theme_constant_override("separation", 24)
-	layout.add_child(columns)
+	inventory_title = Label.new()
+	inventory_title.hide()
+	inventory_artwork_root.add_child(inventory_title)
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(430, 0)
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	columns.add_child(scroll)
+	scroll.name = "InventoryScroll"
+	scroll.position = Vector2(68, 309)
+	scroll.size = Vector2(627, 454)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	inventory_artwork_root.add_child(scroll)
+	var inventory_scrollbar := scroll.get_v_scroll_bar()
+	inventory_scrollbar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for style_name: String in ["scroll", "scroll_focus", "grabber", "grabber_highlight", "grabber_pressed"]:
+		inventory_scrollbar.add_theme_stylebox_override(style_name, StyleBoxEmpty.new())
 	inventory_list = VBoxContainer.new()
-	inventory_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	inventory_list.add_theme_constant_override("separation", 8)
+	inventory_list.custom_minimum_size = Vector2(627, 0)
+	inventory_list.add_theme_constant_override("separation", 11)
 	scroll.add_child(inventory_list)
-	var detail := PanelContainer.new()
-	detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	detail.add_theme_stylebox_override("panel", UIStyleFactory.panel(Color("#f5ecd7"), Color("#d4bd8d"), 18, 1))
-	columns.add_child(detail)
-	var detail_layout := _margin_vbox(detail, 24)
+	detail_icon = TextureRect.new()
+	detail_icon.name = "DetailIcon"
+	detail_icon.position = Vector2(760, 338)
+	detail_icon.size = Vector2(220, 185)
+	detail_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	detail_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	detail_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	inventory_artwork_root.add_child(detail_icon)
 	detail_title = _title("選擇一件物品")
-	detail_layout.add_child(detail_title)
-	detail_body = Label.new()
-	detail_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	detail_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	detail_body.add_theme_font_size_override("font_size", 20)
-	detail_body.add_theme_color_override("font_color", Color("#51483d"))
-	detail_layout.add_child(detail_body)
-	feed_button = _button("餵 Amy")
+	detail_title.position = Vector2(930, 322)
+	detail_title.size = Vector2(350, 78)
+	detail_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	detail_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	detail_title.add_theme_font_size_override("font_size", 42)
+	inventory_artwork_root.add_child(detail_title)
+	detail_title_decoration = ColorRect.new()
+	detail_title_decoration.name = "DetailTitleDecoration"
+	detail_title_decoration.position = Vector2(995, 416)
+	detail_title_decoration.size = Vector2(178, 6)
+	detail_title_decoration.color = Color("#9caf69")
+	detail_title_decoration.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	detail_title_decoration.hide() # The clean PNG already contains this hand-drawn decoration.
+	inventory_artwork_root.add_child(detail_title_decoration)
+	detail_amount = _inventory_detail_label("", 26)
+	detail_amount.position = Vector2(995, 436)
+	detail_amount.size = Vector2(220, 62)
+	detail_amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	detail_amount.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	inventory_artwork_root.add_child(detail_amount)
+	detail_description = _inventory_detail_label("", 27)
+	detail_description.position = Vector2(770, 574)
+	detail_description.size = Vector2(610, 92)
+	inventory_artwork_root.add_child(detail_description)
+	detail_first = _inventory_detail_label("", 26)
+	detail_first.position = Vector2(825, 706)
+	detail_first.size = Vector2(535, 74)
+	inventory_artwork_root.add_child(detail_first)
+	var first_icon := TextureRect.new()
+	first_icon.name = "FirstSourceIcon"
+	first_icon.position = Vector2(775, 720)
+	first_icon.size = Vector2(34, 34)
+	first_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	first_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	first_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	inventory_artwork_root.add_child(first_icon)
+	detail_total = _inventory_detail_label("", 26)
+	detail_total.position = Vector2(825, 798)
+	detail_total.size = Vector2(535, 70)
+	inventory_artwork_root.add_child(detail_total)
+	var total_icon := TextureRect.new()
+	total_icon.name = "TotalObtainedIcon"
+	total_icon.position = Vector2(775, 810)
+	total_icon.size = Vector2(34, 34)
+	total_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	total_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	total_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	inventory_artwork_root.add_child(total_icon)
+	detail_body = detail_description
+	feed_button = _button("餵小麥吃小飯糰")
+	feed_button.position = Vector2(1010, 870)
+	feed_button.size = Vector2(330, 60)
 	feed_button.hide()
 	feed_button.pressed.connect(_confirm_feed)
-	detail_layout.add_child(feed_button)
+	inventory_artwork_root.add_child(feed_button)
+	get_viewport().size_changed.connect(_fit_inventory_artwork)
+	_fit_inventory_artwork()
 
 func _create_tendency_window() -> void:
 	tendency_window = _window_root("TendencyWindow")
@@ -209,7 +292,7 @@ func _create_tendency_window() -> void:
 	close.pressed.connect(func() -> void: tendency_window.hide())
 	header.add_child(close)
 	var intro := Label.new()
-	intro.text = "Amy 的日常正在悄悄長出不同的方向。"
+	intro.text = "小麥 的日常正在悄悄長出不同的方向。"
 	intro.add_theme_font_size_override("font_size", 20)
 	intro.add_theme_color_override("font_color", Color("#5b4a38"))
 	layout.add_child(intro)
@@ -284,73 +367,183 @@ func _refresh_all() -> void:
 func _open_inventory() -> void:
 	_close_windows()
 	inventory_window.show()
-	_show_category("food")
+	_show_category("material")
+
+func open_backpack_from_hotspot(select_food := false) -> bool:
+	if inventory_window == null:
+		return false
+	_open_inventory()
+	if select_food:
+		_show_category("food")
+		_select_item("small_rice_ball")
+	return inventory_window.visible
+
+func hide_backpack_shortcut() -> void:
+	if backpack_button != null:
+		backpack_button.hide()
 
 func _show_category(category: String) -> void:
 	inventory_window.set_meta("category", category)
-	inventory_title.text = "背包 · %s" % ({"food": "食物", "material": "素材", "memory": "紀念品"}[category])
+	inventory_title.text = "倉庫・%s" % ({"food": "食物", "material": "素材", "memory": "紀念品"}[category])
+	var category_positions := {"food": Vector2(68, 211), "material": Vector2(278, 211), "memory": Vector2(489, 211)}
+	category_selection_overlay.show()
+	category_selection_overlay.position = category_positions[category]
 	for child in inventory_list.get_children():
 		child.queue_free()
+	inventory_item_buttons.clear()
+	inventory_item_selection_overlays.clear()
+	inventory_slot_ids.clear()
+	item_selection_overlay = null
 	selected_item_id = ""
 	detail_title.text = "選擇一件物品"
-	detail_body.text = "點選左側物品查看詳細資料。"
+	detail_icon.texture = null
+	detail_title_decoration.hide()
+	detail_amount.text = ""
+	detail_description.text = "點選左側物品查看詳細資料。"
+	detail_first.text = ""
+	detail_total.text = ""
 	feed_button.hide()
 	if category == "memory":
+		var spacer := Control.new()
+		spacer.custom_minimum_size = Vector2(0, 28)
+		spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		inventory_list.add_child(spacer)
 		var note := Label.new()
-		note.text = "特殊成長回憶請到成長相簿查看。"
+		note.text = "目前還沒有收藏的紀念品"
+		note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		note.custom_minimum_size = Vector2(0, 100)
 		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		note.add_theme_font_size_override("font_size", 20)
+		note.add_theme_font_size_override("font_size", 22)
 		note.add_theme_color_override("font_color", Color("#5b4a38"))
 		inventory_list.add_child(note)
+		detail_description.text = "這一頁還在等待小麥帶回新的回憶。"
 		return
 	for item_id in ITEM_ORDER:
 		if ITEM_CATEGORY[item_id] != category:
 			continue
-		var discovered := player.inventory_manager.is_item_discovered(item_id)
 		var amount := player.get_item_amount(item_id)
-		var button := _button(("%s　×%d" % [ITEM_NAMES[item_id], amount]) if discovered else "？？？　尚未發現")
-		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		button.pressed.connect(_select_item.bind(item_id))
-		inventory_list.add_child(button)
+		var row := Control.new()
+		row.name = "ItemRow_%s" % item_id
+		row.custom_minimum_size = Vector2(627, 107)
+		inventory_list.add_child(row)
+		var row_background := Panel.new()
+		row_background.name = "RowBackground"
+		row_background.position = Vector2.ZERO
+		row_background.size = Vector2(627, 107)
+		row_background.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var normal_style := StyleBoxFlat.new()
+		normal_style.bg_color = Color("#fffaf0")
+		normal_style.border_color = Color("#dfb47d")
+		normal_style.set_border_width_all(3)
+		normal_style.set_corner_radius_all(24)
+		row_background.add_theme_stylebox_override("panel", normal_style)
+		row.add_child(row_background)
+		var selection := Panel.new()
+		selection.name = "SelectionOverlay"
+		selection.position = Vector2.ZERO
+		selection.size = Vector2(627, 107)
+		selection.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var selected_style := StyleBoxFlat.new()
+		selected_style.bg_color = Color("#dfeac46b")
+		selected_style.border_color = Color("#8ea16e")
+		selected_style.set_border_width_all(2)
+		selected_style.set_corner_radius_all(24)
+		selection.add_theme_stylebox_override("panel", selected_style)
+		selection.hide()
+		row.add_child(selection)
+		var item_icon := TextureRect.new()
+		item_icon.name = "ItemIcon"
+		item_icon.position = Vector2(25, 13)
+		item_icon.size = Vector2(82, 82)
+		item_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		item_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		item_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(item_icon)
+		var name_label := Label.new()
+		name_label.name = "ItemName"
+		name_label.text = ITEM_NAMES[item_id]
+		name_label.position = Vector2(132, 19)
+		name_label.size = Vector2(335, 70)
+		name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		name_label.add_theme_font_size_override("font_size", 32)
+		name_label.add_theme_color_override("font_color", Color("#4f3827"))
+		name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(name_label)
+		var amount_label := Label.new()
+		amount_label.name = "ItemAmount"
+		amount_label.text = "×%d" % amount
+		amount_label.position = Vector2(475, 19)
+		amount_label.size = Vector2(105, 70)
+		amount_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		amount_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		amount_label.add_theme_font_size_override("font_size", 32)
+		amount_label.add_theme_color_override("font_color", Color("#4f3827"))
+		amount_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(amount_label)
+		var click_area := Button.new()
+		click_area.name = "ClickArea"
+		click_area.position = Vector2.ZERO
+		click_area.size = Vector2(627, 107)
+		click_area.tooltip_text = "查看%s" % ITEM_NAMES[item_id]
+		click_area.focus_mode = Control.FOCUS_NONE
+		click_area.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		for state: String in ["normal", "hover", "pressed", "focus"]:
+			click_area.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+		click_area.pressed.connect(_select_item.bind(item_id))
+		row.add_child(click_area)
+		inventory_item_buttons[item_id] = click_area
+		inventory_item_selection_overlays[item_id] = selection
+		inventory_slot_ids.append(item_id)
+	if inventory_list.get_child_count() == 0:
+		var empty := _inventory_detail_label("目前沒有這類物品", 22)
+		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		inventory_list.add_child(empty)
 
 func _select_item(item_id: String) -> void:
 	selected_item_id = item_id
 	var discovered := player.inventory_manager.is_item_discovered(item_id)
-	feed_button.visible = item_id == "carrot" and discovered
+	for overlay: Panel in inventory_item_selection_overlays.values():
+		overlay.hide()
+	item_selection_overlay = inventory_item_selection_overlays.get(item_id) as Panel
+	if item_selection_overlay != null:
+		item_selection_overlay.show()
+	feed_button.visible = item_id == "small_rice_ball" and discovered and player.get_item_amount(item_id) > 0
 	if not discovered:
-		detail_title.text = "？？？"
-		detail_body.text = "還沒有發現。"
+		detail_title.text = ITEM_NAMES.get(item_id, item_id)
+		detail_amount.text = "持有：%d" % player.get_item_amount(item_id)
+		detail_description.text = ITEM_DESCRIPTIONS.get(item_id, "")
+		detail_first.text = "第一次取得：尚未記錄"
+		detail_total.text = "累積取得：0"
 		return
 	var entry := _entry(item_id)
 	detail_title.text = ITEM_NAMES[item_id]
 	var first_source := _first_source_text(item_id)
-	detail_body.text = "持有：%d\n\n%s\n\n第一次取得：\n%s\n\n累積取得：%d" % [
-		entry.amount, ITEM_DESCRIPTIONS[item_id], first_source, entry.total_obtained
-	]
-	if item_id == "carrot":
-		detail_body.text += "\n\n效果：飢餓 +8"
+	detail_amount.text = "持有：%d" % entry.amount
+	detail_description.text = ITEM_DESCRIPTIONS[item_id]
+	detail_first.text = "第一次取得：%s" % first_source
+	detail_total.text = "累積取得：%d" % entry.total_obtained
 
 func _confirm_feed() -> void:
-	var amount := player.get_item_amount("carrot")
+	var amount := player.get_item_amount("small_rice_ball")
 	var rabbit := player.get_rabbit_data()
 	if amount <= 0:
-		_enqueue_modal("現在沒有胡蘿蔔", "現在沒有胡蘿蔔。")
+		_enqueue_modal("現在沒有小飯糰", "現在沒有小飯糰。")
 		return
 	if rabbit.hunger >= 95:
-		_enqueue_modal("Amy 現在還不餓", "Amy 現在還不餓。")
+		_enqueue_modal("小麥 現在還不餓", "小麥 現在還不餓。")
 		return
-	UIModalPresenter.show_actions(modal_layer, "餵 Amy 吃胡蘿蔔", "胡蘿蔔\n\n持有：%d\n效果：飢餓 +8" % amount, "餵 Amy", _feed_carrot, "取消", func(): pass)
+	UIModalPresenter.show_actions(modal_layer, "餵小麥吃小飯糰", "小飯糰\n\n持有：%d\n效果：飢餓 +8" % amount, "餵小麥", _feed_rice_ball, "取消", func(): pass)
 
-func _feed_carrot() -> void:
-	var result := player.eat_carrot()
+func _feed_rice_ball() -> void:
+	var result := player.use_food("small_rice_ball")
 	if result == null:
-		_enqueue_modal("現在不能餵食", "Amy 可能正在外出、休息，或有重要事件等待確認。")
+		_enqueue_modal("現在不能餵食", "小麥 可能正在外出、休息，或有重要事件等待確認。")
 		return
 	_refresh_all()
 	if inventory_window.visible:
 		_show_category("food")
-		_select_item("carrot")
-	_enqueue_modal("Amy 吃了一根胡蘿蔔", "Amy 吃了一根胡蘿蔔。\n\n飢餓　%d → %d" % [result.hunger_before, result.hunger_after])
+		_select_item("small_rice_ball")
+	_enqueue_modal("小麥吃了小飯糰", "小麥吃了一個小飯糰。\n\n飢餓　%d → %d" % [result.hunger_before, result.hunger_after])
 
 func _open_tendency() -> void:
 	_close_windows()
@@ -360,7 +553,20 @@ func _open_tendency() -> void:
 func _refresh_tendency() -> void:
 	var forest: String = str(TENDENCY_NAMES.get(player.get_growth_tendency("forest"), "尚未形成"))
 	var lakeside: String = str(TENDENCY_NAMES.get(player.get_growth_tendency("lakeside"), "尚未形成"))
-	tendency_body.text = "🌲 森林：%s\n\n💧 湖畔：%s" % [forest, lakeside]
+	var marks: Array[String] = []
+	for mark: GrowthMarkData in player.get_unlocked_growth_marks(): marks.append(_album_title_for_mark(mark.id))
+	var next_hint := "小麥還在慢慢找到自己喜歡的生活。"
+	if forest in ["明顯", "強烈"]: next_hint = "小麥最近越來越喜歡森林了。"
+	elif lakeside in ["明顯", "強烈"]: next_hint = "小麥似乎對湖邊產生了更深的興趣。"
+	tendency_body.text = "目前方向\n%s\n\n成長印記\n%s\n\n下一個成長提示\n%s" % ["森林氣息較明顯" if forest in ["明顯","強烈"] else "湖畔氣息較明顯" if lakeside in ["明顯","強烈"] else "還沒有特別偏向哪裡", "、".join(marks) if not marks.is_empty() else "還沒有新印記", next_hint]
+
+func _open_life_resume() -> void:
+	_close_windows()
+	var journey := get_parent().get_node_or_null("LifeJourneyUI")
+	if journey != null and journey.has_method("open_resume"): journey.call("open_resume")
+
+func _album_title_for_mark(id: String) -> String:
+	return {"leaf_mark":"小葉印記","sprout_mark":"嫩芽印記","lake_interest":"湖邊的興趣","forest_stage3":"森林的氣息","lakeside_stage2":"湖畔的記憶","forest_final":"森林成長","lakeside_final":"湖畔成長"}.get(id,id)
 
 func _open_album() -> void:
 	_close_windows()
@@ -375,7 +581,7 @@ func _refresh_album() -> void:
 	var entries := player.get_growth_album_entries()
 	if entries.is_empty():
 		var empty := Label.new()
-		empty.text = "Amy 的成長回憶還在等待發生。"
+		empty.text = "小麥 的成長回憶還在等待發生。"
 		empty.add_theme_font_size_override("font_size", 21)
 		empty.add_theme_color_override("font_color", Color("#536248"))
 		album_list.add_child(empty)
@@ -414,7 +620,7 @@ func _on_activity_completed(active: ActiveActivityData) -> void:
 	if result == null:
 		return
 	_pending_rewards.erase(active.activity_record_id)
-	var lines: Array[String] = ["Amy 回來了！", "", "%s完成" % active.activity.activity_name]
+	var lines: Array[String] = ["小麥 回來了！", "", "%s完成" % active.activity.activity_name]
 	var changes: Dictionary = active.get_stat_changes()
 	for spec in [["forest_experience", "森林經歷"], ["fishing_experience", "湖畔經歷"], ["mood", "心情"], ["energy", "體力"], ["hunger", "飢餓"], ["intimacy", "親密度"]]:
 		var value := int(changes.get(spec[0], 0))
@@ -441,14 +647,14 @@ func _check_pending_events() -> void:
 		if event != null and event.event_id != _seen_pending_growth:
 			_seen_pending_growth = event.event_id
 			if event.event_id == "growth_sprout_mark_001":
-				_enqueue_modal("好像真的長出來了", "Amy 耳邊的小葉子旁，冒出了一點新的嫩綠。\n\n這次，好像真的長出來了。", 100, _confirm_growth.bind(event.event_id))
+				_enqueue_modal("好像真的長出來了", "小麥 耳邊的小葉子旁，冒出了一點新的嫩綠。\n\n這次，好像真的長出來了。", 100, _confirm_growth.bind(event.event_id))
 			elif event.event_id == "growth_lake_interest_001":
-				_enqueue_modal("最近總是在看水面", "Amy 最近到了湖畔，總會安靜地看著水面。\n\n這份喜歡，正慢慢成為牠生活的一部分。", 95, _confirm_growth.bind(event.event_id))
+				_enqueue_modal("最近總是在看水面", "小麥 最近到了湖畔，總會安靜地看著水面。\n\n這份喜歡，正慢慢成為牠生活的一部分。", 95, _confirm_growth.bind(event.event_id))
 	if player.has_pending_life_event():
 		var life := player.get_pending_life_event()
 		if life != null and life.event_id != _seen_pending_life:
 			_seen_pending_life = life.event_id
-			_enqueue_modal(LIFE_TITLES.get(life.event_id, "生活裡的新發現"), LIFE_BODIES.get(life.event_id, "Amy 的生活裡，多了一段值得記住的回憶。"), 60, _confirm_life.bind(life.event_id))
+			_enqueue_modal(LIFE_TITLES.get(life.event_id, "生活裡的新發現"), LIFE_BODIES.get(life.event_id, "小麥 的生活裡，多了一段值得記住的回憶。"), 60, _confirm_life.bind(life.event_id))
 
 func _confirm_growth(event_id: String) -> void:
 	player.confirm_growth_event(event_id)
@@ -473,9 +679,9 @@ func _confirm_life(event_id: String) -> void:
 
 func _on_growth_mark_unlocked(mark: GrowthMarkData, _event: GrowthEventData) -> void:
 	if mark.id == "sprout_mark":
-		_enqueue_modal("嫩芽", "Amy 的森林成長印記變成了嫩芽。\n角色外觀已切換為嫩芽階段。", 90)
+		_enqueue_modal("嫩芽", "小麥 的森林成長印記變成了嫩芽。\n角色外觀已切換為嫩芽階段。", 90)
 	elif mark.id == "lake_interest":
-		_enqueue_modal("最近總是在看水面", "這段湖畔傾向已收藏進成長相簿。\nAmy 的外觀暫時維持原樣。", 85)
+		_enqueue_modal("最近總是在看水面", "這段湖畔傾向已收藏進成長相簿。\n小麥 的外觀暫時維持原樣。", 85)
 	_refresh_album()
 
 func _enqueue_modal(title: String, body: String, priority := 50, action: Callable = Callable()) -> void:
@@ -532,7 +738,60 @@ func _first_source_text(item_id: String) -> String:
 					return str({"forest_walk": "森林散步", "forest_explore": "森林探索", "fishing": "湖畔釣魚", "home_rest": "在家休息"}.get(history.activity_id, "活動獎勵"))
 			return "活動獎勵"
 		_:
-			return str(SOURCE_NAMES.get(collection.first_source_type, "第一次帶回村莊"))
+			return str(SOURCE_NAMES.get(collection.first_source_type, "尚未記錄"))
+
+func _add_warehouse_panel(rect: Rect2, fill: Color, border: Color, radius: int, border_width: int) -> Panel:
+	var panel := Panel.new()
+	panel.position = rect.position
+	panel.size = rect.size
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style := StyleBoxFlat.new()
+	style.bg_color = fill
+	style.border_color = border
+	style.set_border_width_all(border_width)
+	style.set_corner_radius_all(radius)
+	panel.add_theme_stylebox_override("panel", style)
+	inventory_artwork_root.add_child(panel)
+	return panel
+
+func _transparent_button(rect: Rect2, tooltip: String) -> Button:
+	var button := Button.new()
+	button.position = rect.position
+	button.size = rect.size
+	button.tooltip_text = tooltip
+	button.focus_mode = Control.FOCUS_NONE
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	for state: String in ["normal", "hover", "pressed", "focus"]:
+		button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	inventory_artwork_root.add_child(button)
+	return button
+
+func _fit_inventory_artwork() -> void:
+	if inventory_artwork_root == null: return
+	var viewport_size := get_viewport().get_visible_rect().size
+	var factor := minf(viewport_size.x / WAREHOUSE_SIZE.x, viewport_size.y / WAREHOUSE_SIZE.y) * WAREHOUSE_DISPLAY_SCALE
+	inventory_artwork_root.scale = Vector2.ONE * factor
+	inventory_artwork_root.position = (viewport_size - WAREHOUSE_SIZE * factor) * 0.5
+
+func _inventory_detail_label(text: String, font_size: int) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", Color("#514033"))
+	return label
+
+func _inventory_tab_style(selected: bool) -> StyleBoxFlat:
+	var style := UIStyleFactory.button(Color("#dfe9c8") if selected else Color("#fffaf0"), 16, 12)
+	style.border_color = Color("#80955c") if selected else Color("#d1b58c")
+	style.set_border_width_all(2)
+	return style
+
+func _inventory_row_style(selected: bool) -> StyleBoxFlat:
+	var style := UIStyleFactory.button(Color("#eef3d9") if selected else Color("#fffdf7"), 20, 18)
+	style.border_color = Color("#7e965c") if selected else Color("#ddc39c")
+	style.set_border_width_all(2)
+	return style
 
 func _album_title(entry: GrowthAlbumEntry) -> String:
 	if entry.growth_mark_id == "sprout_mark":

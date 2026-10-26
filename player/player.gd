@@ -39,11 +39,13 @@ var shop_manager := ShopManager.new()
 var cooking_manager := CookingManager.new()
 var life_location_manager := LifeLocationManager.new()
 var resident_manager := ResidentManager.new()
+var travel_manager := TravelManager.new()
 var village_data: VillageData
 var _save_requested := false
 var _home_tick_elapsed := 0.0
 var _test_reset_elapsed := 0.0
 var _last_village_stage := 0
+var developer_test_mode := false
 
 const TEST_AUTO_RESET_SECONDS := 30.0
 const TEST_AUTO_RESET_VALUE := 70
@@ -63,11 +65,13 @@ func _ready() -> void:
 
 
 func _attach_system_managers() -> void:
-	for manager: Node in [activity_manager, rabbit_manager, diary_manager, save_manager, growth_manager, growth_album_manager, village_manager, building_manager, construction_manager, village_event_manager, building_interaction_manager, farm_manager, notice_manager, village_history_manager, inventory_manager, currency_manager, reward_manager, life_event_manager, food_manager, daily_shop_manager, shop_manager, cooking_manager, life_location_manager, resident_manager]:
+	for manager: Node in [activity_manager, rabbit_manager, diary_manager, save_manager, growth_manager, growth_album_manager, village_manager, building_manager, construction_manager, village_event_manager, building_interaction_manager, farm_manager, notice_manager, village_history_manager, inventory_manager, currency_manager, reward_manager, life_event_manager, food_manager, daily_shop_manager, shop_manager, cooking_manager, life_location_manager, resident_manager, travel_manager]:
 		add_child(manager)
 
 
 func load_game_state() -> void:
+	developer_test_mode = OS.is_debug_build() and not OS.get_cmdline_user_args().has("--formal-save")
+	save_manager.configure_developer_test_mode(developer_test_mode)
 	save_manager.setup(rabbit_manager, diary_manager, activity_manager, growth_manager, growth_album_manager)
 	rabbit_data = save_manager.load_or_create(
 		RabbitData.new(rabbit_name, initial_hunger, initial_mood, initial_energy)
@@ -75,6 +79,7 @@ func load_game_state() -> void:
 	growth_manager.setup(rabbit_data)
 	village_data = VillageData.from_dict(rabbit_data.village_data)
 	inventory_manager.setup({"carrot": village_data.carrot_inventory})
+	travel_manager.setup(inventory_manager)
 	currency_manager.setup()
 	life_event_manager.setup(inventory_manager, growth_manager, village_event_manager)
 	reward_manager.setup(inventory_manager, currency_manager)
@@ -212,6 +217,70 @@ func get_growth_album_entries() -> Array[GrowthAlbumEntry]:
 
 func save_now() -> bool:
 	return save_manager.save_game()
+
+func is_developer_test_mode() -> bool:
+	return developer_test_mode and save_manager.is_developer_test_mode()
+
+func developer_unlock_all_buildings() -> int:
+	if not is_developer_test_mode():
+		return 0
+	var changed := 0
+	for building_id: String in VillageData.FORMAL_BUILDINGS:
+		if building_manager.unlock_building(building_id):
+			changed += 1
+	_on_village_state_changed()
+	return changed
+
+func developer_supply_building_resources() -> bool:
+	if not is_developer_test_mode():
+		return false
+	var required_coins := 0
+	var required_materials: Dictionary = {}
+	for building: BuildingData in building_manager.get_all_buildings():
+		if building_manager.has_building(building.building_id):
+			continue
+		required_coins += building.coin_cost
+		for item_id: String in building.material_costs:
+			required_materials[item_id] = int(required_materials.get(item_id, 0)) + int(building.material_costs[item_id])
+	var coin_missing := maxi(0, required_coins - currency_manager.get_coin_amount())
+	if coin_missing > 0:
+		currency_manager.add_coins(coin_missing, "developer_test", "building_resources")
+	for item_id: String in required_materials:
+		var missing := maxi(0, int(required_materials[item_id]) - inventory_manager.get_item_amount(item_id))
+		if missing > 0:
+			inventory_manager.add_item(item_id, missing, "developer_test", "building_resources")
+	_on_village_state_changed()
+	return true
+
+func developer_trigger_life_event(event_id: String) -> LifeEventData:
+	if not is_developer_test_mode():
+		return null
+	var event := life_event_manager.trigger_life_event_for_testing(event_id)
+	if event != null:
+		_on_village_state_changed()
+	return event
+
+func developer_set_growth_stages(forest_stage: int, lakeside_stage: int) -> bool:
+	if not is_developer_test_mode():
+		return false
+	var changed := growth_manager.set_growth_stages_for_testing(forest_stage, lakeside_stage)
+	if changed:
+		_on_village_state_changed()
+	return changed
+
+func developer_complete_construction() -> ConstructionResult:
+	if not is_developer_test_mode():
+		return null
+	var result := construction_manager.complete_active_construction_for_testing()
+	if result != null:
+		_on_village_state_changed()
+	return result
+
+func developer_reset_test_data() -> bool:
+	if not is_developer_test_mode() or not save_manager.reset_active_save_files_for_testing():
+		return false
+	get_tree().reload_current_scene.call_deferred()
+	return true
 
 func _on_activity_started(_active: ActiveActivityData) -> void:
 	_update_character_visibility()

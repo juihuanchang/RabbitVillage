@@ -2,27 +2,116 @@
 
 [ext_resource type="Script" uid="uid://cvbrkc4pbjmaj" path="res://scenes  場景/home/home_page.gd" id="1_inkar"]
 [ext_resource type="PackedScene" uid="uid://bqx8n2k7p4mwr" path="res://player/Player.tscn" id="2_6uq7s"]
-[ext_resource type="Texture2D" uid="uid://cann1skmc44sg" path="res://assets 美術、音效等素材(不放程式)/backgrounds 背景圖/底圖.png" id="2_inkar"]
+[ext_resource type="Texture2D" uid="uid://bkjobh0lbo2bs" path="res://assets 美術、音效等素材(不放程式)/backgrounds 背景圖/hut_background.png" id="2_inkar"]
 [ext_resource type="Script" uid="uid://dx03hstie4r1w" path="res://scenes  場景/home/home_activity_ui.gd" id="5_2si26"]
 [ext_resource type="Script" uid="uid://qlsduro5wjbi" path="res://scenes  場景/home/rabbit_life_ui.gd" id="6_qsqyk"]
 [ext_resource type="Script" uid="uid://wr044glhr77k" path="res://scenes  場景/home/village_building_ui.gd" id="6_we17s"]
 [ext_resource type="Script" uid="uid://dryawo3t8jrqq" path="res://scenes  場景/home/village_economy_ui.gd" id="7_economy"]
-[ext_resource type="Script" uid="uid://bm53lcwih1gl" path="res://scenes  場景/home/village_expansion_ui.gd" id="8_expansion"]
-[ext_resource type="Script" path="res://scenes  場景/home/life_journey_ui.gd" id="9_life_journey"]
+[ext_resource type="Script" uid="uid://b5lekwa4ccr5k" path="res://scenes  場景/home/life_journey_ui.gd" id="9_life_journey"]
+[ext_resource type="Script" uid="uid://u7oai20lhyfa" path="res://scenes  場景/home/room_hotspot_ui.gd" id="11_hotspots"]
+[ext_resource type="Script" uid="uid://bhslfpy0t6nft" path="res://scenes  場景/home/travel_preparation_ui.gd" id="12_travel_preparation"]
+[ext_resource type="Script" uid="uid://bbs1le4n8tquh" path="res://scenes  場景/home/home_minimal_ui.gd" id="13_home_minimal"]
+[ext_resource type="Script" uid="uid://bnrfpwokhn1np" path="res://scenes  場景/home/journal_book_ui.gd" id="14_journal_book"]
+[ext_resource type="PackedScene" path="res://scenes  場景/home/VillageView.tscn" id="15_village_view"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_cave_bed"]
+size = Vector2(330, 260)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_water_basin"]
+size = Vector2(310, 150)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_garden"]
+size = Vector2(500, 250)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_food_bowl"]
+size = Vector2(230, 120)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_travel_bag"]
+size = Vector2(240, 250)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_door"]
+size = Vector2(270, 520)
 
 [node name="HomePage" type="Node2D" unique_id=1538389181]
 script = ExtResource("1_inkar")
 
 [node name="Background" type="Node2D" parent="." unique_id=1547261970]
-position = Vector2(8, -18)
 
 [node name="Sprite2D" type="Sprite2D" parent="Background" unique_id=1427871622]
-position = Vector2(955.99994, 547.5)
-scale = Vector2(1.1363636, 1.1232733)
+position = Vector2(960, 540)
+scale = Vector2(1.1483253, 1.1483253)
 texture = ExtResource("2_inkar")
 
 [node name="Player" parent="Background" unique_id=1637976938 instance=ExtResource("2_6uq7s")]
-position = Vector2(711, 436)
+position = Vector2(960, 735)
+
+[node name="RoomHotspots" type="Node2D" parent="Background" unique_id=1124159644]
+script = ExtResource("11_hotspots")
+
+[node name="CaveBed" type="Area2D" parent="Background/RoomHotspots" unique_id=1106582430]
+position = Vector2(210, 560)
+collision_layer = 0
+collision_mask = 0
+monitoring = false
+metadata/interaction_id = "cave_bed"
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Background/RoomHotspots/CaveBed" unique_id=276570326]
+shape = SubResource("RectangleShape2D_cave_bed")
+
+[node name="WaterBasin" type="Area2D" parent="Background/RoomHotspots" unique_id=375137857]
+position = Vector2(600, 625)
+collision_layer = 0
+collision_mask = 0
+monitoring = false
+metadata/interaction_id = "water_basin"
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Background/RoomHotspots/WaterBasin" unique_id=385867534]
+shape = SubResource("RectangleShape2D_water_basin")
+
+[node name="SmallGarden" type="Area2D" parent="Background/RoomHotspots" unique_id=1217167220]
+position = Vector2(960, 390)
+collision_layer = 0
+collision_mask = 0
+monitoring = false
+metadata/interaction_id = "small_garden"
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Background/RoomHotspots/SmallGarden" unique_id=257261018]
+shape = SubResource("RectangleShape2D_garden")
+
+[node name="FoodBowl" type="Area2D" parent="Background/RoomHotspots" unique_id=891404339]
+position = Vector2(1145, 675)
+collision_layer = 0
+collision_mask = 0
+monitoring = false
+metadata/interaction_id = "food_bowl"
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Background/RoomHotspots/FoodBowl" unique_id=1654449867]
+shape = SubResource("RectangleShape2D_food_bowl")
+
+[node name="TravelBag" type="Area2D" parent="Background/RoomHotspots" unique_id=1677847370]
+position = Vector2(1435, 490)
+collision_layer = 0
+collision_mask = 0
+monitoring = false
+metadata/interaction_id = "travel_bag"
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Background/RoomHotspots/TravelBag" unique_id=766896697]
+shape = SubResource("RectangleShape2D_travel_bag")
+
+[node name="Door" type="Area2D" parent="Background/RoomHotspots" unique_id=299264592]
+position = Vector2(1760, 380)
+collision_layer = 0
+collision_mask = 0
+monitoring = false
+metadata/interaction_id = "door"
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Background/RoomHotspots/Door" unique_id=1606861062]
+shape = SubResource("RectangleShape2D_door")
+
+[node name="TravelPreparationUI" type="Node" parent="." unique_id=1030288663]
+script = ExtResource("12_travel_preparation")
+
+[node name="VillageView" parent="." unique_id=1312485140 instance=ExtResource("15_village_view")]
 
 [node name="Camera2D" type="Camera2D" parent="." unique_id=1086420782]
 position = Vector2(960, 540)
@@ -34,6 +123,10 @@ layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+offset_left = -45.0
+offset_top = -117.0
+offset_right = -45.0
+offset_bottom = -117.0
 grow_horizontal = 2
 grow_vertical = 2
 
@@ -154,14 +247,47 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 18
 text = "池邊釣魚"
 
-[node name="DiaryButton" type="Button" parent="CanvasLayer/AUI" unique_id=475203473]
+[node name="TopActions" type="HBoxContainer" parent="CanvasLayer/AUI" unique_id=889998791]
 layout_mode = 0
-offset_left = 1655.0
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -702.0
 offset_top = 48.0
-offset_right = 1872.0
-offset_bottom = 108.0
+offset_right = -48.0
+offset_bottom = 112.0
+grow_horizontal = 0
+theme_override_constants/separation = 12
+alignment = 2
+
+[node name="DiaryButton" type="Button" parent="CanvasLayer/AUI/TopActions" unique_id=475203473]
+custom_minimum_size = Vector2(210, 64)
+layout_mode = 2
+size_flags_horizontal = 0
+
+[node name="Content" type="HBoxContainer" parent="CanvasLayer/AUI/TopActions/DiaryButton" unique_id=230803257]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 10
+alignment = 1
+
+[node name="Icon" type="Label" parent="CanvasLayer/AUI/TopActions/DiaryButton/Content" unique_id=408063651]
+custom_minimum_size = Vector2(28, 28)
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "📖"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Text" type="Label" parent="CanvasLayer/AUI/TopActions/DiaryButton/Content" unique_id=702399617]
+layout_mode = 2
 theme_override_font_sizes/font_size = 20
-text = "Amy 的日記"
+text = "小麥的日記"
+vertical_alignment = 1
 
 [node name="ActivityStatus" type="PanelContainer" parent="CanvasLayer/AUI" unique_id=1711386508]
 visible = false
@@ -422,8 +548,11 @@ script = ExtResource("6_qsqyk")
 [node name="VillageEconomyUI" type="Node" parent="." unique_id=180245479]
 script = ExtResource("7_economy")
 
-[node name="VillageExpansionUI" type="Node" parent="." unique_id=1287838183]
-script = ExtResource("8_expansion")
-
-[node name="LifeJourneyUI" type="Node" parent="."]
+[node name="LifeJourneyUI" type="Node" parent="." unique_id=1273866441]
 script = ExtResource("9_life_journey")
+
+[node name="HomeMinimalUI" type="Node" parent="." unique_id=1914243714]
+script = ExtResource("13_home_minimal")
+
+[node name="JournalBookUI" type="Node" parent="." unique_id=1516598370]
+script = ExtResource("14_journal_book")
