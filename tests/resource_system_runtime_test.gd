@@ -86,6 +86,10 @@ func _test_farm_inventory() -> void:
 	var result := farm.harvest_carrots()
 	_expect(result != null and result.amount == 10, "Test 5: farm should harvest 10 carrots")
 	_expect(inventory.get_item_amount("carrot") == 10, "Test 5: harvest must enter InventoryManager")
+	for plot_index in 3:
+		var planted := farm.start_growth_cycle_for_plot(plot_index)
+		_expect(bool(planted.get("ok", false)), "Test 5: plot %d should start an independent carrot cycle" % (plot_index + 1))
+		_expect(farm.get_plot_state(plot_index) == FarmState.GROWING, "Test 5: plot %d should be growing" % (plot_index + 1))
 
 func _test_growth_paths() -> void:
 	var rabbit := RabbitData.new()

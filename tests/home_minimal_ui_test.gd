@@ -31,9 +31,9 @@ func _run() -> void:
 	_expect(home.get_node("VillageView").active and not minimal.menu_panel.visible, "village button switches visual scene")
 	_expect(not hotspots.room_active, "room hotspots are inactive in village")
 	minimal.call("toggle_menu", "village")
-	_expect(minimal.menu_panel.visible and minimal.menu_grid.get_child_count() == 10, "second village click opens existing function menu")
+	_expect(not minimal.menu_panel.visible and minimal.active_menu == "", "second village click keeps the removed village menu closed")
 	minimal.call("toggle_menu", "village")
-	_expect(not minimal.menu_panel.visible, "village menu closes on next click")
+	_expect(not minimal.menu_panel.visible and minimal.active_menu == "", "village map remains the only village navigation surface")
 	minimal.call("switch_to_page", "home")
 	minimal.call("toggle_menu", "diary")
 	_expect(home.get_node("JournalBookUI").is_open(), "diary button opens the book")
@@ -59,7 +59,7 @@ func _run() -> void:
 		await process_frame
 		_expect(home.get_node("VillageView").active and not minimal.menu_panel.visible, "village art opens at %s" % dimensions)
 		minimal.call("toggle_menu", "village")
-		_expect(minimal.menu_panel.get_global_rect().end.x < 600.0, "menu must stay left of central window: %s" % dimensions)
+		_expect(not minimal.menu_panel.visible and minimal.active_menu == "", "removed village menu stays closed at %s" % dimensions)
 		minimal.call("close_menu")
 		minimal.call("switch_to_page", "home")
 	if failures.is_empty():

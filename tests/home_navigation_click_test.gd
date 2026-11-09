@@ -29,9 +29,9 @@ func _run() -> void:
 		_check(village_view.active, "village click activates VillageView at %s" % dimensions)
 		_check(navigation.active_menu == "" and not navigation.menu_panel.visible, "first village click switches page without opening a menu at %s" % dimensions)
 		await _click(village_view.navigation_buttons["village"])
-		_check(navigation.active_menu == "village" and navigation.menu_panel.visible, "second village click opens its menu at %s" % dimensions)
+		_check(navigation.active_menu == "" and not navigation.menu_panel.visible, "selected village stays on the map without opening the removed menu at %s" % dimensions)
 		navigation.call("toggle_menu", "village")
-		_check(not navigation.menu_panel.visible, "toggling the selected village menu again closes it at %s" % dimensions)
+		_check(navigation.active_menu == "" and not navigation.menu_panel.visible, "repeated village clicks keep the removed menu closed at %s" % dimensions)
 
 		var book := home.get_node("JournalBookUI")
 		await _click(village_view.navigation_buttons["diary"])

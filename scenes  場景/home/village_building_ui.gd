@@ -3,6 +3,17 @@ extends Node
 const PAVILION_TEXTURE := preload("res://assets 美術、音效等素材(不放程式)/buildings/rest_pavilion.png")
 const BOARD_TEXTURE := preload("res://assets 美術、音效等素材(不放程式)/buildings/notice_board.png")
 const FARM_TEXTURE := preload("res://assets 美術、音效等素材(不放程式)/buildings/carrot_farm.png")
+const GARDEN_UI_TEXTURE := preload("res://assets 美術、音效等素材(不放程式)/ui 介面/garden_ui.png")
+const GARDEN_CARROT_CROP_TEXTURE := preload("res://assets 美術、音效等素材(不放程式)/ui 介面/garden_crop_carrot.png")
+const GARDEN_SPROUT_TEXTURE := preload("res://assets 美術、音效等素材(不放程式)/characters/sprout_mark.png")
+const GARDEN_SEED_TEXTURES := {
+	"lettuce": preload("res://assets 美術、音效等素材(不放程式)/ui 介面/garden_seed_lettuce.png"),
+	"tomato": preload("res://assets 美術、音效等素材(不放程式)/ui 介面/garden_seed_tomato.png"),
+	"carrot": preload("res://assets 美術、音效等素材(不放程式)/ui 介面/garden_seed_carrot.png"),
+	"mushroom": preload("res://assets 美術、音效等素材(不放程式)/ui 介面/garden_seed_mushroom.png"),
+	"strawberry": preload("res://assets 美術、音效等素材(不放程式)/ui 介面/garden_seed_strawberry.png")
+}
+const GARDEN_BASE_SIZE := Vector2(1673, 940)
 const COFFEE_TEXTURE := preload("res://assets 美術、音效等素材(不放程式)/buildings/coffee_shop.png")
 const CAFE_VIEW_SCENE := preload("res://scenes  場景/cafe/CafeView.tscn")
 const BUILDING_IDS := ["coffee_shop", "rest_pavilion", "notice_board", "carrot_farm"]
@@ -48,7 +59,16 @@ var cafe_view: Control
 var village_info_window: Control
 var village_info_body: Label
 var village_info_button: Button
+var farm_window: Control
+var farm_artwork_root: Control
+var farm_main_status: Label
+var farm_crop_image: TextureRect
+var farm_crop_images: Array[TextureRect] = []
+var farm_seed_panel: Control
+var farm_carrot_card: Button
+var farm_active_plot_index := -1
 var _hide_farm_shortcut := false
+var _farm_hid_home_currency := false
 var _seen_pending_village_event := ""
 
 func _ready() -> void:
@@ -58,7 +78,9 @@ func _ready() -> void:
 	visual_root.name = "VillageBuildings"
 	get_parent().add_child.call_deferred(visual_root)
 	_create_layers()
-	_create_toolbar()
+	# 正式村莊改為直接點地圖互動；保留建築資料與功能視窗，不建立舊建造工具列。
+	_create_village_info_window()
+	_create_farm_window()
 	_create_carrot_counter()
 	_create_construction_status()
 	_refresh_all()
@@ -164,6 +186,9 @@ func _process(_delta: float) -> void:
 			_refresh_visuals()
 		if previous_carrots != carrots and carrot_label != null:
 			carrot_label.text = "🥕 胡蘿蔔：%d" % carrots
+	if farm_window != null and farm_window.visible:
+		_layout_farm_window()
+		_refresh_farm_window()
 
 func _player() -> RabbitCharacter:
 	return get_parent().get_node_or_null("Background/Player") as RabbitCharacter
@@ -353,7 +378,9 @@ func open_farm_from_hotspot() -> bool:
 	if player == null:
 		return false
 	_sync_formal_buildings_to_view()
-	if not player.building_manager.is_building_completed("carrot_farm"):
+	# The garden map entrance becomes usable as soon as the building is unlocked.
+	# Requiring COMPLETED here left unlocked saves trapped in the legacy info modal.
+	if states.get("carrot_farm", BuildingState.LOCKED) == BuildingState.LOCKED:
 		_show_message("小菜園尚未開放", _unlock_hint("carrot_farm"))
 		return true
 	_open_farm_popup()
@@ -870,19 +897,297 @@ func _backfill_c_building_journals() -> void:
 	if changed:
 		_save_village_state()
 
+func _create_farm_window() -> void:
+	farm_window = Control.new()
+	farm_window.name = "GardenWindow"
+	farm_window.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	farm_window.mouse_filter = Control.MOUSE_FILTER_STOP
+	modal_layer.add_child(farm_window)
+
+	var shade := ColorRect.new()
+	shade.name = "BackdropShade"
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.color = Color(0.04, 0.06, 0.03, 0.72)
+	shade.mouse_filter = Control.MOUSE_FILTER_STOP
+	farm_window.add_child(shade)
+
+	farm_artwork_root = Control.new()
+	farm_artwork_root.name = "ArtworkRoot"
+	farm_artwork_root.size = GARDEN_BASE_SIZE
+	farm_window.add_child(farm_artwork_root)
+
+	var artwork := TextureRect.new()
+	artwork.name = "Artwork"
+	artwork.texture = GARDEN_UI_TEXTURE
+	artwork.size = GARDEN_BASE_SIZE
+	artwork.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	artwork.stretch_mode = TextureRect.STRETCH_SCALE
+	artwork.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	farm_artwork_root.add_child(artwork)
+
+	_add_farm_hit_area("ReturnToVillage", Rect2(25, 18, 215, 82), _close_farm_window)
+	_add_farm_hit_area("SeedTab", Rect2(1115, 20, 180, 72), func() -> void: farm_seed_panel.show())
+	_add_farm_hit_area("FertilizerTab", Rect2(1300, 20, 180, 72), func() -> void: _show_message("肥料", "肥料功能會在後續農田擴充時開放。"))
+	_add_farm_hit_area("CatalogTab", Rect2(1485, 20, 175, 72), func() -> void: _show_message("小菜園圖鑑", "目前已登錄：胡蘿蔔。\n其他作物將在解鎖後加入圖鑑。"))
+
+	# Growth state is kept internally, but the three floating status bubbles are
+	# intentionally not drawn over the garden artwork.
+	farm_main_status = Label.new()
+	farm_main_status.name = "FarmStatusState"
+	farm_main_status.visible = false
+	farm_artwork_root.add_child(farm_main_status)
+	for plot_index in 3:
+		var plot_rect := [
+			Rect2(210, 410, 370, 250),
+			Rect2(590, 410, 350, 250),
+			Rect2(945, 410, 370, 250)
+		][plot_index] as Rect2
+		_add_farm_hit_area("Plot%dHitArea" % (plot_index + 1), plot_rect, _on_farm_plot_pressed.bind(plot_index))
+
+	var crop_positions := [Vector2(258, 402), Vector2(623, 402), Vector2(978, 402)]
+	for plot_index in 3:
+		var crop_image := TextureRect.new()
+		crop_image.name = "CarrotCrop%d" % (plot_index + 1)
+		crop_image.position = crop_positions[plot_index]
+		crop_image.size = Vector2(285, 210)
+		crop_image.texture = GARDEN_CARROT_CROP_TEXTURE
+		crop_image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		crop_image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		crop_image.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		crop_image.hide()
+		farm_artwork_root.add_child(crop_image)
+		farm_crop_images.append(crop_image)
+	# Compatibility alias used by the existing UI tests.
+	farm_crop_image = farm_crop_images[1]
+
+	_create_farm_seed_panel()
+	farm_window.hide()
+
+func _add_farm_hit_area(node_name: String, rect: Rect2, action: Callable) -> Button:
+	var button := Button.new()
+	button.name = node_name
+	button.position = rect.position
+	button.size = rect.size
+	button.flat = true
+	button.focus_mode = Control.FOCUS_NONE
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	for state: String in ["normal", "hover", "pressed", "focus", "disabled"]:
+		button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	button.pressed.connect(action)
+	farm_artwork_root.add_child(button)
+	return button
+
+func _create_farm_seed_panel() -> void:
+	farm_seed_panel = Panel.new()
+	farm_seed_panel.name = "SeedSelectionPanel"
+	farm_seed_panel.position = Vector2(108, 694)
+	farm_seed_panel.size = Vector2(1455, 216)
+	farm_seed_panel.add_theme_stylebox_override("panel", UIStyleFactory.panel(Color("#fff9edee"), Color("#b18a5f"), 34, 2, 8, Color(0, 0, 0, 0.18)))
+	farm_artwork_root.add_child(farm_seed_panel)
+
+	var title_tab := Panel.new()
+	title_tab.name = "SeedSelectionTitleTab"
+	title_tab.position = Vector2(18, -38)
+	title_tab.size = Vector2(292, 72)
+	title_tab.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title_tab.add_theme_stylebox_override("panel", UIStyleFactory.panel(Color("#fff8e9f8"), Color("#b18a5f"), 28, 2, 5, Color(0, 0, 0, 0.12)))
+	farm_seed_panel.add_child(title_tab)
+
+	var title_icon := TextureRect.new()
+	title_icon.position = Vector2(24, 12)
+	title_icon.size = Vector2(48, 48)
+	title_icon.texture = GARDEN_SPROUT_TEXTURE
+	title_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	title_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	title_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title_tab.add_child(title_icon)
+
+	var title := Label.new()
+	title.position = Vector2(75, 5)
+	title.size = Vector2(195, 60)
+	title.text = "選擇種子"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 28)
+	title.add_theme_color_override("font_color", Color("#4b3725"))
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title_tab.add_child(title)
+
+	var specs := [
+		["lettuce", "生菜", "持續 6 小時", false],
+		["tomato", "番茄", "持續 8 小時", false],
+		["carrot", "胡蘿蔔", "持續 1 分鐘", true],
+		["mushroom", "蘑菇", "持續 6 小時", false],
+		["strawberry", "草莓", "持續 12 小時", false]
+	]
+	for index in specs.size():
+		var spec: Array = specs[index]
+		var card := Button.new()
+		card.name = "%sSeedCard" % str(spec[0]).capitalize()
+		card.position = Vector2(145 + index * 190, 32)
+		card.size = Vector2(166, 158)
+		card.focus_mode = Control.FOCUS_NONE
+		card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		var available := bool(spec[3])
+		var normal_color := Color("#eef4cce8") if available else Color("#fff7e8db")
+		var border_color := Color("#91a95f") if available else Color("#c9aa80")
+		card.add_theme_stylebox_override("normal", UIStyleFactory.panel(normal_color, border_color, 20, 3 if available else 1, 4))
+		card.add_theme_stylebox_override("hover", UIStyleFactory.panel(Color("#f1f5dfee") if available else Color("#fffaf0ed"), Color("#7f9c50") if available else Color("#b79368"), 20, 3 if available else 2, 5))
+		card.add_theme_stylebox_override("pressed", card.get_theme_stylebox("hover"))
+		var icon := TextureRect.new()
+		icon.position = Vector2(36, 7)
+		icon.size = Vector2(94, 82)
+		icon.texture = GARDEN_SEED_TEXTURES[str(spec[0])]
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(icon)
+		var label := Label.new()
+		label.position = Vector2(7, 90)
+		label.size = Vector2(152, 58)
+		label.text = "%s\n%s" % [str(spec[1]), str(spec[2]) if available else "尚未解鎖"]
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		label.add_theme_font_size_override("font_size", 20)
+		label.add_theme_color_override("font_color", Color("#493726") if available else Color("#8d806e"))
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(label)
+		if available:
+			card.pressed.connect(_on_carrot_seed_pressed)
+			farm_carrot_card = card
+		else:
+			card.pressed.connect(_on_locked_seed_pressed.bind(str(spec[1])))
+		farm_seed_panel.add_child(card)
+
+func _layout_farm_window() -> void:
+	if farm_artwork_root == null:
+		return
+	var viewport_size := Vector2(get_tree().root.size)
+	var scale_factor := minf(viewport_size.x / GARDEN_BASE_SIZE.x, viewport_size.y / GARDEN_BASE_SIZE.y)
+	farm_artwork_root.scale = Vector2.ONE * scale_factor
+	farm_artwork_root.position = (viewport_size - GARDEN_BASE_SIZE * scale_factor) * 0.5
+
 func _open_farm_popup() -> void:
-	var status: String = str({LEGACY_FARM_SPROUT:"剛種下的嫩芽",FarmState.GROWING:"正在成長中",FarmState.READY:"已成熟，可以收成"}.get(farm_state, ""))
-	_show_actions("固定胡蘿蔔農田", "農田狀態：%s\n\n%s\n\n目前胡蘿蔔：%d" % [status, "成熟胡蘿蔔閃著橘色光澤。" if farm_state == FarmState.READY else "請等它慢慢長大。", carrots], "收成" if farm_state == FarmState.READY else "知道了", func():
-		if farm_state == FarmState.READY:
-			var player := _player()
-			var result := player.harvest_carrots() if player != null else null
-			if result != null:
-				carrots = player.get_carrot_amount(); farm_state = LEGACY_FARM_SPROUT; farm_left = player.get_farm_remaining_seconds()
-				_refresh_all()
-				_show_village_event("村莊事件：胡蘿蔔收成", "小麥 把剛成熟的胡蘿蔔收進籃子。\n\n獲得胡蘿蔔 ×10！\n收成故事已收進 小麥 的日記。")
-			else:
-				_show_message("目前不能收成", "農田尚未成熟，請稍後再試。")
-	, "關閉", func(): pass)
+	if farm_window == null:
+		return
+	_close_modal()
+	_layout_farm_window()
+	_refresh_farm_window()
+	farm_window.show()
+	_set_home_currency_for_farm(false)
+
+func _close_farm_window() -> void:
+	if farm_window != null:
+		farm_window.hide()
+	_set_home_currency_for_farm(true)
+
+func _set_home_currency_for_farm(restore: bool) -> void:
+	var home_ui := get_parent().get_node_or_null("HomeMinimalUI")
+	if home_ui == null:
+		return
+	var currency := home_ui.get("coin_label") as CanvasItem
+	if currency == null:
+		return
+	if restore:
+		if _farm_hid_home_currency:
+			currency.visible = str(home_ui.get("selected_page")) == "home"
+			_farm_hid_home_currency = false
+	elif currency.visible:
+		currency.hide()
+		_farm_hid_home_currency = true
+
+func _refresh_farm_window() -> void:
+	if farm_main_status == null:
+		return
+	var player := _player()
+	if player == null:
+		return
+	farm_left = player.get_farm_remaining_seconds()
+	farm_state = player.get_farm_state()
+	farm_main_status.text = farm_state
+	for plot_index in 3:
+		var plot_state: String = player.farm_manager.get_plot_state(plot_index)
+		farm_crop_images[plot_index].visible = plot_state in [FarmState.GROWING, FarmState.READY]
+
+func _format_farm_time(seconds: float) -> String:
+	var total := maxi(0, ceili(seconds))
+	var hours := total / 3600
+	var minutes := (total % 3600) / 60
+	var secs := total % 60
+	if hours > 0:
+		return "%d 小時 %02d 分" % [hours, minutes]
+	return "%d 分 %02d 秒" % [minutes, secs]
+
+func _on_carrot_seed_pressed() -> void:
+	var player := _player()
+	if player == null:
+		return
+	if farm_active_plot_index < 0:
+		for candidate in [1, 0, 2]:
+			if player.farm_manager.get_plot_state(candidate) == FarmState.IDLE:
+				farm_active_plot_index = candidate
+				break
+		if farm_active_plot_index < 0:
+			_show_message("土地都在使用中", "三塊土地目前都有胡蘿蔔正在生長。")
+			return
+	var adopted_now := false
+	if not player.building_manager.is_building_completed("carrot_farm"):
+		_sync_formal_buildings_to_view()
+		if states.get("carrot_farm", BuildingState.LOCKED) == BuildingState.LOCKED:
+			_show_message("小菜園尚未開放", _unlock_hint("carrot_farm"))
+			return
+		# The old construction UI is no longer part of the player flow. Promote an
+		# already-unlocked garden through the existing public adoption API when the
+		# player plants for the first time, so FarmManager keeps its completion rule.
+		var farm_slot := _slot_id_from_index(int(placements.get("carrot_farm", 0)))
+		adopted_now = player.adopt_completed_building("carrot_farm", farm_slot)
+		if not adopted_now:
+			_show_message("目前不能種植", "小菜園尚未準備完成，請稍後再試。")
+			return
+		_sync_formal_buildings_to_view()
+	var plot_state: String = player.farm_manager.get_plot_state(farm_active_plot_index)
+	if plot_state == FarmState.READY:
+		_harvest_farm_from_window(farm_active_plot_index)
+		return
+	if plot_state == FarmState.GROWING:
+		_show_message("胡蘿蔔正在生長", "剩餘時間：%s" % _format_farm_time(player.farm_manager.get_plot_remaining_seconds(farm_active_plot_index)))
+		return
+	var result: Dictionary = player.farm_manager.start_growth_cycle_for_plot(farm_active_plot_index)
+	if bool(result.get("ok", false)):
+		player.save_now()
+		_refresh_farm_window()
+		farm_active_plot_index = -1
+	else:
+		_show_message("目前不能種植", str(result.get("reason", "請稍後再試。")))
+
+func _on_farm_plot_pressed(plot_index: int) -> void:
+	var player := _player()
+	if player == null:
+		return
+	farm_active_plot_index = clampi(plot_index, 0, 2)
+	var plot_state: String = player.farm_manager.get_plot_state(farm_active_plot_index)
+	if plot_state == FarmState.READY:
+		_harvest_farm_from_window(farm_active_plot_index)
+	elif plot_state == FarmState.GROWING:
+		_show_message("胡蘿蔔正在生長", "這塊土地剩餘：%s" % _format_farm_time(player.farm_manager.get_plot_remaining_seconds(farm_active_plot_index)))
+	else:
+		_on_carrot_seed_pressed()
+
+func _harvest_farm_from_window(plot_index := -1) -> void:
+	var player := _player()
+	var result := player.farm_manager.harvest_plot(plot_index) if player != null and plot_index >= 0 else (player.harvest_carrots() if player != null else null)
+	if result == null:
+		_show_message("目前不能收成", "農田尚未成熟，請稍後再試。")
+		return
+	carrots = player.get_carrot_amount()
+	farm_state = player.get_farm_state()
+	farm_left = player.get_farm_remaining_seconds()
+	player.save_now()
+	_refresh_all()
+	_refresh_farm_window()
+
+func _on_locked_seed_pressed(seed_name: String) -> void:
+	_show_message("%s尚未解鎖" % seed_name, "目前版本先開放胡蘿蔔。這個種子位置已經保留，後續解鎖後會直接接上。")
 
 func _show_message(title: String, body: String) -> void:
 	_show_actions(title, body, "知道了", func(): pass, "", func(): pass)
@@ -895,6 +1200,7 @@ func _show_actions(title: String, body: String, primary: String, primary_action:
 
 func _close_modal() -> void:
 	UIModalPresenter.close(modal_layer)
+	_close_farm_window()
 
 func _title(id: String) -> String:
 	return BUILDING_TITLES.get(id, id)

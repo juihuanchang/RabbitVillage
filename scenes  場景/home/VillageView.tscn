@@ -1,4 +1,4 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene load_steps=12 format=3]
 
 [ext_resource type="Script" path="res://scenes  場景/home/village_view.gd" id="1_script"]
 [ext_resource type="Texture2D" path="res://assets 美術、音效等素材(不放程式)/backgrounds 背景圖/village_main.png" id="2_image"]
@@ -23,6 +23,12 @@ size = Vector2(555, 175)
 
 [sub_resource type="RectangleShape2D" id="VillageSignShape"]
 size = Vector2(155, 95)
+
+[sub_resource type="RectangleShape2D" id="NoticeBoardShape"]
+size = Vector2(85, 155)
+
+[sub_resource type="RectangleShape2D" id="RestPavilionShape"]
+size = Vector2(235, 115)
 
 [node name="VillageView" type="Node2D"]
 visible = false
@@ -103,3 +109,23 @@ metadata/interaction_id = "village_info"
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="Artwork/VillageSign"]
 shape = SubResource("VillageSignShape")
+
+[node name="NoticeBoard" type="Area2D" parent="Artwork"]
+position = Vector2(-382, -88)
+collision_layer = 0
+collision_mask = 0
+input_pickable = false
+metadata/interaction_id = "notice_board"
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Artwork/NoticeBoard"]
+shape = SubResource("NoticeBoardShape")
+
+[node name="RestPavilion" type="Area2D" parent="Artwork"]
+position = Vector2(282, -12)
+collision_layer = 0
+collision_mask = 0
+input_pickable = false
+metadata/interaction_id = "rest_pavilion"
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Artwork/RestPavilion"]
+shape = SubResource("RestPavilionShape")

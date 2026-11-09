@@ -81,6 +81,10 @@ func activate_hotspot(interaction_id: String) -> bool:
 			opened = true
 		"cafe":
 			opened = _open_cafe()
+		"rest_pavilion":
+			opened = _open_completed_building("rest_pavilion", "_open_rest_popup", "小休息亭")
+		"notice_board":
+			opened = _open_completed_building("notice_board", "_open_notice_popup", "公告欄")
 		"garden":
 			opened = bool(host.get_node("VillageBuildingUI").call("open_farm_from_hotspot"))
 		"village_info":
@@ -100,6 +104,20 @@ func _open_cafe() -> bool:
 	elif state == BuildingState.CONSTRUCTING:
 		message = "咖啡廳正在施工，完工後才能進入。"
 	building_ui.call("_show_message", "咖啡廳尚未開放", message)
+	return true
+
+func _open_completed_building(building_id: String, method_name: String, display_name: String) -> bool:
+	var building_ui := host.get_node("VillageBuildingUI")
+	if player.building_manager.is_building_completed(building_id):
+		building_ui.call(method_name)
+		return true
+	var state := player.building_manager.get_building_state(building_id)
+	var message := "%s已解鎖，尚待建造。" % display_name
+	if state == BuildingState.LOCKED:
+		message = str(building_ui.call("_unlock_hint", building_id))
+	elif state == BuildingState.CONSTRUCTING:
+		message = "%s正在施工，完工後才能使用。" % display_name
+	building_ui.call("_show_message", "%s尚未開放" % display_name, message)
 	return true
 
 func _has_blocking_ui() -> bool:

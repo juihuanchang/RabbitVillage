@@ -171,6 +171,10 @@ func toggle_menu(which: String) -> void:
 	if (which == "home" or which == "village") and selected_page != which:
 		switch_to_page(which)
 		return
+	# 村莊功能改由地圖上的對應地點直接進入，不再顯示舊的村莊彈出選單。
+	if which == "village":
+		close_menu()
+		return
 	if active_menu == which:
 		close_menu()
 		return

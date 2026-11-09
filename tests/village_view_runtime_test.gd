@@ -31,7 +31,7 @@ func _run() -> void:
 		_expect(not village.activate_hotspot("shop"), "hidden village hotspot is blocked")
 		_expect(navigation.switch_to_page("village"), "village reopens")
 	_expect(player.get_instance_id() == player_id and player.activity_manager.get_instance_id() == manager_id, "player and manager identities survive rapid switches")
-	_expect(village.hotspots.size() == 7, "seven village hotspots exist")
+	_expect(village.hotspots.size() == 9, "nine village map hotspots exist")
 	_expect(village.activate_hotspot("shop"), "shop hotspot opens")
 	_expect(home.get_node("VillageEconomyUI").shop_window.visible, "existing shop window is visible")
 	home.get_node("VillageEconomyUI").call("_close_windows")
@@ -71,6 +71,12 @@ func _run() -> void:
 	_expect(village.activate_hotspot("village_info"), "village sign responds")
 	_expect(building.village_info_window.visible, "existing village info opens")
 	building.village_info_window.hide()
+	await process_frame
+	_expect(village.activate_hotspot("notice_board"), "notice board map hotspot responds")
+	building.call("_close_modal")
+	await process_frame
+	_expect(village.activate_hotspot("rest_pavilion"), "rest pavilion map hotspot responds")
+	building.call("_close_modal")
 	await process_frame
 	navigation.toggle_menu("diary")
 	_expect(home.get_node("JournalBookUI").is_open(), "diary opens from village")

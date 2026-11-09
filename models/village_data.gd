@@ -151,6 +151,14 @@ static func _sanitize_farm(raw: Dictionary) -> Dictionary:
             farm_data.state = FarmState.IDLE
         else:
             farm_data.current_cycle = cycle.to_dict()
+    for index in farm_data.plot_cycles.size():
+        if farm_data.plot_cycles[index].is_empty():
+            continue
+        var plot_cycle := FarmCycleData.from_dict(farm_data.plot_cycles[index])
+        if plot_cycle.farm_cycle_id.is_empty() or plot_cycle.ready_at < plot_cycle.started_at:
+            farm_data.plot_cycles[index] = {}
+        else:
+            farm_data.plot_cycles[index] = plot_cycle.to_dict()
     return farm_data.to_dict()
 
 static func _copy_dict_array(source: Variant, target: Array[Dictionary]) -> void:
