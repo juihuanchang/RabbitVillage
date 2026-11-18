@@ -1,0 +1,19 @@
+[remap]
+
+importer="mp3"
+type="AudioStreamMP3"
+uid="uid://dbp2r5xhlq8y0"
+path="res://.godot/imported/Morning Dew.mp3-a92f805e2b4fb95239f458fbfccf70fa.mp3str"
+
+[deps]
+
+source_file="res://assets 美術、音效等素材(不放程式)/音樂/Morning Dew.mp3"
+dest_files=["res://.godot/imported/Morning Dew.mp3-a92f805e2b4fb95239f458fbfccf70fa.mp3str"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

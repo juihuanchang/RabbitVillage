@@ -9,6 +9,14 @@ func _run() -> void:
 	var home := (load("res://scenes  場景/home/HomePage.tscn") as PackedScene).instantiate()
 	root.add_child(home)
 	for frame in 6: await process_frame
+	# An isolated save can show the daily shop notice before map input is available.
+	for attempt in 10:
+		var notices := home.find_children(UIModalPresenter.MODAL_NODE_NAME, "Control", true, false)
+		if notices.is_empty(): break
+		var buttons := notices[0].find_children("*", "Button", true, false)
+		if buttons.is_empty(): break
+		(buttons.back() as Button).pressed.emit()
+		for frame in 3: await process_frame
 	var ui := home.get_node("VillageEconomyUI")
 	ui.call("_open_shop")
 	for frame in 3: await process_frame

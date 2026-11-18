@@ -4,17 +4,21 @@ const WAREHOUSE_ART := preload("res://assets 美術、音效等素材(不放程�
 const WAREHOUSE_SIZE := Vector2(1536, 1024)
 const WAREHOUSE_DISPLAY_SCALE := 0.9
 
-const ITEM_ORDER := ["small_rice_ball", "leaf", "twig", "small_stone", "driftwood"]
+const OWNED_FOODS := ["carrot", "apple", "berry_juice"]
+const ITEM_ORDER := ["small_rice_ball", "carrot", "apple", "berry_juice", "leaf", "twig", "small_stone", "driftwood"]
 const ITEM_NAMES := {
-	"small_rice_ball": "小飯糰", "carrot": "胡蘿蔔", "leaf": "葉子", "twig": "小樹枝",
+	"small_rice_ball": "小飯糰", "carrot": "胡蘿蔔", "apple": "蘋果", "berry_juice": "莓果汁",
+	"leaf": "葉子", "twig": "小樹枝",
 	"small_stone": "小石頭", "driftwood": "漂流木"
 }
 const ITEM_CATEGORY := {
-	"small_rice_ball": "food", "carrot": "food", "leaf": "material", "twig": "material",
+	"small_rice_ball": "food", "carrot": "food", "apple": "food", "berry_juice": "food",
+	"leaf": "material", "twig": "material",
 	"small_stone": "material", "driftwood": "material"
 }
 const ITEM_DESCRIPTIONS := {
 	"small_rice_ball": "方便攜帶的小份飯糰。", "carrot": "村莊農田收成的新鮮胡蘿蔔。",
+	"apple": "村莊小店販售的蘋果。", "berry_juice": "用酸甜莓果調成的果汁。",
 	"leaf": "小麥 從森林帶回來的一片葉子。",
 	"twig": "小麥 從森林帶回來的小樹枝。",
 	"small_stone": "小麥 探索森林時發現的圓潤小石頭。",
@@ -22,7 +26,7 @@ const ITEM_DESCRIPTIONS := {
 }
 const SOURCE_NAMES := {
 	"forest_walk": "森林散步", "forest_explore": "森林探索", "fishing": "湖畔釣魚",
-	"farm_harvest": "農田收成", "activity_reward": "活動獎勵"
+	"farm_harvest": "農田收成", "activity_reward": "活動獎勵", "shop_purchase": "村莊小店購買"
 }
 const TENDENCY_NAMES := {"none": "尚未形成", "faint": "微弱", "clear": "明顯", "strong": "強烈"}
 const LIFE_TITLES := {
@@ -60,6 +64,8 @@ var detail_first: Label
 var detail_total: Label
 var feed_button: Button
 var inventory_tabs: Dictionary = {}
+var food_only_artwork: Control
+var food_only := false
 var inventory_item_buttons: Dictionary = {}
 var inventory_item_selection_overlays: Dictionary = {}
 var inventory_artwork_root: Control
@@ -192,6 +198,29 @@ func _create_inventory_window() -> void:
 		var tab := _transparent_button(spec[1], "切換%s" % spec[0])
 		tab.pressed.connect(_show_category.bind(spec[0]))
 		inventory_tabs[spec[0]] = tab
+	food_only_artwork = Control.new()
+	food_only_artwork.name = "FoodOnlyArtwork"
+	food_only_artwork.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	inventory_artwork_root.add_child(food_only_artwork)
+	for rect: Rect2 in [Rect2(275, 208, 425, 86), Rect2(196, 96, 290, 66)]:
+		var patch := TextureRect.new()
+		var texture := AtlasTexture.new()
+		texture.atlas = WAREHOUSE_ART
+		texture.region = Rect2(275, 320, rect.size.x, rect.size.y)
+		patch.texture = texture
+		patch.position = rect.position
+		patch.size = rect.size
+		patch.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		food_only_artwork.add_child(patch)
+	var food_title := Label.new()
+	food_title.text = "食物"
+	food_title.position = Vector2(200, 91)
+	food_title.size = Vector2(280, 80)
+	food_title.add_theme_font_size_override("font_size", 60)
+	food_title.add_theme_color_override("font_color", Color("#593418"))
+	food_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	food_only_artwork.add_child(food_title)
+	food_only_artwork.hide()
 	var close := _transparent_button(Rect2(1252, 95, 220, 82), "關閉")
 	close.pressed.connect(func() -> void: inventory_window.hide())
 	inventory_title = Label.new()
@@ -358,7 +387,10 @@ func _refresh_all() -> void:
 	]
 	_refresh_growth_appearance()
 	if inventory_window.visible:
+		var previous_item := selected_item_id
 		_show_category(_current_category())
+		if inventory_item_buttons.has(previous_item):
+			_select_item(previous_item)
 	if tendency_window.visible:
 		_refresh_tendency()
 	if album_window.visible:
@@ -366,6 +398,10 @@ func _refresh_all() -> void:
 
 func _open_inventory() -> void:
 	_close_windows()
+	food_only = false
+	food_only_artwork.hide()
+	for tab: Button in inventory_tabs.values():
+		tab.show()
 	inventory_window.show()
 	_show_category("material")
 
@@ -374,6 +410,10 @@ func open_backpack_from_hotspot(select_food := false) -> bool:
 		return false
 	_open_inventory()
 	if select_food:
+		food_only = true
+		food_only_artwork.show()
+		inventory_tabs["material"].hide()
+		inventory_tabs["memory"].hide()
 		_show_category("food")
 		_select_item("small_rice_ball")
 	return inventory_window.visible
@@ -383,12 +423,16 @@ func hide_backpack_shortcut() -> void:
 		backpack_button.hide()
 
 func _show_category(category: String) -> void:
+	if food_only:
+		category = "food"
 	inventory_window.set_meta("category", category)
 	inventory_title.text = "倉庫・%s" % ({"food": "食物", "material": "素材", "memory": "紀念品"}[category])
 	var category_positions := {"food": Vector2(68, 211), "material": Vector2(278, 211), "memory": Vector2(489, 211)}
 	category_selection_overlay.show()
 	category_selection_overlay.position = category_positions[category]
+	inventory_list.add_theme_constant_override("separation", 8 if category == "food" else 11)
 	for child in inventory_list.get_children():
+		inventory_list.remove_child(child)
 		child.queue_free()
 	inventory_item_buttons.clear()
 	inventory_item_selection_overlays.clear()
@@ -422,6 +466,8 @@ func _show_category(category: String) -> void:
 		if ITEM_CATEGORY[item_id] != category:
 			continue
 		var amount := player.get_item_amount(item_id)
+		if amount <= 0 and item_id in OWNED_FOODS:
+			continue
 		var row := Control.new()
 		row.name = "ItemRow_%s" % item_id
 		row.custom_minimum_size = Vector2(627, 107)
@@ -621,11 +667,12 @@ func _on_activity_completed(active: ActiveActivityData) -> void:
 		return
 	_pending_rewards.erase(active.activity_record_id)
 	var lines: Array[String] = ["小麥 回來了！", "", "%s完成" % active.activity.activity_name]
-	var changes: Dictionary = active.get_stat_changes()
-	for spec in [["forest_experience", "森林經歷"], ["fishing_experience", "湖畔經歷"], ["mood", "心情"], ["energy", "體力"], ["hunger", "飢餓"], ["intimacy", "親密度"]]:
-		var value := int(changes.get(spec[0], 0))
-		if value != 0:
-			lines.append("%s %s" % [spec[1], _signed(value)])
+	if active.activity.activity_id not in ActivityData.TRAVEL_ACTIVITY_IDS:
+		var changes: Dictionary = active.get_stat_changes()
+		for spec in [["forest_experience", "森林經歷"], ["fishing_experience", "湖畔經歷"], ["mood", "心情"], ["energy", "體力"], ["hunger", "飢餓"], ["intimacy", "親密度"]]:
+			var value := int(changes.get(spec[0], 0))
+			if value != 0:
+				lines.append("%s %s" % [spec[1], _signed(value)])
 	lines.append("")
 	lines.append("金幣 %s" % _signed(result.coin_reward))
 	if not result.item_rewards.is_empty():

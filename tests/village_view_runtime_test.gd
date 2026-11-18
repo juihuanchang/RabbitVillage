@@ -39,35 +39,19 @@ func _run() -> void:
 	_expect(home.get_node("HomeActivityUI").location_popup.visible, "forest activity window is visible")
 	home.get_node("HomeActivityUI").location_popup.hide()
 	_expect(village.activate_hotspot("lake"), "lake hotspot opens")
-	_expect(home.get_node("CanvasLayer/AUI/ActivityPopup").visible, "lake activity popup is visible")
-	home.get_node("CanvasLayer/AUI/ActivityPopup").hide()
-	var cafe_completed := player.building_manager.is_building_completed("coffee_shop")
+	_expect(home.get_node("CanvasLayer/ActivityPopup").visible, "lake activity popup is visible")
+	home.get_node("CanvasLayer/ActivityPopup").hide()
 	_expect(village.activate_hotspot("cafe"), "cafe hotspot responds")
 	var building := home.get_node("VillageBuildingUI")
-	if cafe_completed:
-		_expect(building.cafe_view != null and building.cafe_view.visible, "completed cafe opens existing view")
-		building.cafe_view.hide()
-	else:
-		_expect(building.cafe_view == null or not building.cafe_view.visible, "locked cafe cannot be entered")
-		building.call("_close_modal")
+	_expect(building.cafe_view != null and building.cafe_view.visible, "cafe opens regardless of construction state")
+	if building.cafe_view != null: building.cafe_view.hide()
 	await process_frame
-	if not cafe_completed:
-		player.village_data.building_records["coffee_shop"] = {"building_id": "coffee_shop", "state": BuildingState.COMPLETED}
-		_expect(village.activate_hotspot("cafe"), "in-memory completed cafe responds")
-		_expect(building.cafe_view != null and building.cafe_view.visible, "in-memory completed cafe opens existing view")
-		if building.cafe_view != null: building.cafe_view.hide()
-		player.village_data.building_records.erase("coffee_shop")
 	var farm_state_before: Variant = building.farm_state
 	_expect(village.activate_hotspot("garden"), "garden hotspot responds")
+	_expect(building.farm_window.visible, "garden opens regardless of construction state")
 	_expect(building.farm_state == farm_state_before, "opening garden does not change farm state")
-	building.call("_close_modal")
+	building.call("_close_farm_window")
 	await process_frame
-	if not player.building_manager.is_building_completed("carrot_farm"):
-		player.village_data.building_records["carrot_farm"] = {"building_id": "carrot_farm", "state": BuildingState.COMPLETED}
-		_expect(village.activate_hotspot("garden"), "in-memory completed farm responds")
-		building.call("_close_modal")
-		player.village_data.building_records.erase("carrot_farm")
-		await process_frame
 	_expect(village.activate_hotspot("village_info"), "village sign responds")
 	_expect(building.village_info_window.visible, "existing village info opens")
 	building.village_info_window.hide()

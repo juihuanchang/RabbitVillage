@@ -12,7 +12,7 @@ signal rabbit_status_changed(rabbit: RabbitData)
 @export var speed := 300.0
 
 @onready var collision_shape: CollisionShape2D = $CollisionShape2D
-@onready var character_sprite: CanvasItem = $Sprite2D
+@onready var character_sprite: AnimatedSprite2D = $Sprite2D
 
 var rabbit_data: RabbitData
 var activity_manager := ActivityManager.new()
@@ -193,9 +193,14 @@ func _process(delta: float) -> void:
 func _physics_process(_delta: float) -> void:
 	if rabbit_data == null or rabbit_data.is_away or not rabbit_data.current_activity.is_empty():
 		velocity = Vector2.ZERO
+		character_sprite.play(&"idle")
 		return
-	velocity = Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down") * speed
+	var direction := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+	velocity = direction * speed
 	move_and_slide()
+	if direction.x != 0.0:
+		character_sprite.flip_h = direction.x < 0.0
+	character_sprite.play(&"hop" if not get_position_delta().is_zero_approx() else &"idle")
 
 func start_activity(activity_id: String) -> Dictionary:
 	return activity_manager.start_activity(activity_id)

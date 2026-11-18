@@ -3,6 +3,7 @@ extends Resource
 
 const TYPE_OUTDOOR := "outdoor"
 const TYPE_HOME := "home"
+const TRAVEL_ACTIVITY_IDS := ["forest_walk", "forest_explore", "fishing"]
 
 @export var activity_id: String = ""
 @export var location_id: String = ""

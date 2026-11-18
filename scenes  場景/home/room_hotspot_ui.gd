@@ -129,7 +129,7 @@ func _has_blocking_ui() -> bool:
 			var value: Variant = owner.get(property_name)
 			if value is CanvasItem and value.visible:
 				return true
-	for path in ["CanvasLayer/AUI/ActivityPopup", "CanvasLayer/AUI/DiaryWindow"]:
+	for path in ["CanvasLayer/ActivityPopup", "CanvasLayer/AUI/DiaryWindow"]:
 		var window := host.get_node_or_null(path) as CanvasItem
 		if window != null and window.visible:
 			return true

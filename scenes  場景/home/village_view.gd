@@ -93,17 +93,7 @@ func activate_hotspot(interaction_id: String) -> bool:
 	return opened
 
 func _open_cafe() -> bool:
-	var building_ui := host.get_node("VillageBuildingUI")
-	if player.building_manager.is_building_completed("coffee_shop"):
-		building_ui.call("_open_cafe")
-		return true
-	var state := player.building_manager.get_building_state("coffee_shop")
-	var message := "咖啡廳已解鎖，尚待建造。"
-	if state == BuildingState.LOCKED:
-		message = str(building_ui.call("_unlock_hint", "coffee_shop"))
-	elif state == BuildingState.CONSTRUCTING:
-		message = "咖啡廳正在施工，完工後才能進入。"
-	building_ui.call("_show_message", "咖啡廳尚未開放", message)
+	host.get_node("VillageBuildingUI").call("_open_cafe")
 	return true
 
 func _open_completed_building(building_id: String, method_name: String, display_name: String) -> bool:

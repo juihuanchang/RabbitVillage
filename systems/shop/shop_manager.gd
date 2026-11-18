@@ -4,6 +4,8 @@ extends Node
 signal purchase_completed(result: PurchaseResult)
 signal product_unlocked(product: ShopProductData)
 
+const SALE_PRICES := {"carrot": 1, "driftwood": 3}
+
 var catalog := ShopCatalogData.new()
 var state := ShopStateData.new()
 var _inventory: InventoryManager
@@ -82,6 +84,18 @@ func get_daily_remaining(product_id: String) -> int:
 	var product := get_product(product_id); return maxi(0, product.daily_purchase_limit - _daily.get_purchased_amount(product_id)) if product != null and _daily != null else 0
 func get_purchase_price(product_id: String, quantity: int) -> int:
 	var product := get_product(product_id); return product.get_final_unit_price() * quantity if product != null and quantity > 0 else 0
+
+func sell(item_id: String, quantity: int) -> bool:
+	var unit_price := int(SALE_PRICES.get(item_id, 0))
+	if unit_price <= 0 or quantity <= 0 or _inventory == null or _currency == null:
+		return false
+	var sale_id := _make_id("sale")
+	if not _inventory.remove_item(item_id, quantity, "shop_sale", sale_id):
+		return false
+	if not _currency.add_coins(unit_price * quantity, "shop_sale", sale_id):
+		_inventory.rollback_removed_item(item_id, quantity, "shop_sale_rollback", sale_id)
+		return false
+	return true
 func _make_id(prefix: String) -> String: return "%s_%d_%d" % [prefix, int(TimeManager.get_now() * 1000000.0), randi_range(1000, 9999)]
 func to_dict() -> Dictionary: return state.to_dict()
 func get_total_purchase_count() -> int: return state.total_purchase_count

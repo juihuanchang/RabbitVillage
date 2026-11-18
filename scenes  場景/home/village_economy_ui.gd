@@ -2,6 +2,7 @@ extends Node
 
 const SHOP_ARTWORK := preload("res://assets 美術、音效等素材(不放程式)/ui 介面/shop_ui.png")
 const SHOP_APPLE_ART := preload("res://assets 美術、音效等素材(不放程式)/ui 介面/shop_apple.png")
+const SHOP_CARROT_ART := preload("res://assets 美術、音效等素材(不放程式)/ui 介面/garden_crop_carrot.png")
 const SHOP_ARTWORK_SIZE := Vector2(1448, 1086)
 const SHOP_DISPLAY_SCALE := 0.92
 
@@ -53,13 +54,14 @@ var picnic_window: Control
 var collection_window: Control
 var shop_list: VBoxContainer
 var shop_detail_title: Label
-var shop_detail_body: Label
 var shop_buy_button: Button
+var shop_buy_tab: Button
+var shop_sell_tab: Button
+var shop_sale_labels: Array[Label] = []
 var shop_quantity_label: Label
 var shop_coin_label: Label
 var shop_detail_icon: TextureRect
 var shop_detail_price: Label
-var shop_detail_description: Label
 var shop_detail_intro_hint: Label
 var shop_selection_overlay: Panel
 var shop_minus_button: Button
@@ -80,6 +82,7 @@ var selected_product := ""
 var selected_recipe := ""
 var selected_food := ""
 var purchase_quantity := 1
+var shop_selling := false
 var modal_queue: Array[Dictionary] = []
 var modal_busy := false
 var _show_scheduled := false
@@ -155,6 +158,10 @@ func _create_shop_window() -> void:
 	shop_coin_label = _shop_label("0", 30, Rect2(986, 145, 160, 70), HORIZONTAL_ALIGNMENT_LEFT)
 	var close := _shop_hit_area("CloseShop", Rect2(1230, 125, 170, 105), "關閉")
 	close.pressed.connect(func() -> void: shop_window.hide())
+	shop_buy_tab = _shop_mode_tab("購買", Rect2(1052, 151, 80, 50), false)
+	shop_sell_tab = _shop_mode_tab("販賣", Rect2(1140, 151, 80, 50), true)
+	_shop_sale_label("可販賣物品", 25, Rect2(122, 231, 430, 42), Color("#f8ece4"), Color("#4b2c20"))
+	_shop_sale_label("選擇要販賣的物品", 38, Rect2(794, 298, 555, 61), Color("#f9ede5"), Color("#4b2c20"), HORIZONTAL_ALIGNMENT_LEFT)
 	var scroll := ScrollContainer.new()
 	scroll.name = "ProductScroll"
 	scroll.position = Vector2(62, 290)
@@ -202,11 +209,6 @@ func _create_shop_window() -> void:
 	shop_artwork_root.add_child(shop_detail_icon)
 	shop_detail_title = _shop_label("選擇今日商品", 39, Rect2(785, 720, 205, 62), HORIZONTAL_ALIGNMENT_RIGHT)
 	shop_detail_price = _shop_label("", 31, Rect2(1085, 722, 145, 62), HORIZONTAL_ALIGNMENT_LEFT)
-	shop_detail_description = _shop_label("", 20, Rect2(800, 635, 550, 34), HORIZONTAL_ALIGNMENT_CENTER)
-	shop_detail_description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	shop_detail_description.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	shop_detail_description.hide()
-	shop_detail_body = shop_detail_description
 	shop_quantity_label = _shop_label("1", 34, Rect2(958, 836, 160, 76), HORIZONTAL_ALIGNMENT_CENTER)
 	shop_minus_button = _shop_hit_area("DecreaseQuantity", Rect2(868, 827, 86, 94), "減少數量")
 	shop_minus_button.pressed.connect(func() -> void: _change_quantity(-1))
@@ -214,7 +216,8 @@ func _create_shop_window() -> void:
 	shop_plus_button.pressed.connect(func() -> void: _change_quantity(1))
 	shop_buy_button = _shop_hit_area("Purchase", Rect2(720, 925, 645, 105), "購買")
 	shop_buy_button.disabled = true
-	shop_buy_button.pressed.connect(_confirm_purchase)
+	shop_buy_button.pressed.connect(_confirm_shop_transaction)
+	_shop_sale_label("販賣", 42, Rect2(962, 948, 151, 63), Color("#526a4a"), Color("#fffaf0"))
 	get_viewport().size_changed.connect(_fit_shop_artwork)
 	_fit_shop_artwork()
 
@@ -341,9 +344,8 @@ func _create_collection_window() -> void:
 	layout.add_child(collection_body)
 
 func _build_product_row(product_id: String) -> void:
-	var unlocked := _is_product_unlocked(product_id)
-	var data: Dictionary = PRODUCT_DATA[product_id]
-	var remaining := _daily_remaining(product_id)
+	var unlocked := shop_selling or _is_product_unlocked(product_id)
+	var remaining := _item_amount(product_id) if shop_selling else _daily_remaining(product_id)
 	var row := Control.new()
 	row.name = "ProductRow_%s" % product_id
 	row.custom_minimum_size = Vector2(585, 142)
@@ -367,12 +369,12 @@ func _build_product_row(product_id: String) -> void:
 	icon.name = "ProductIcon"
 	icon.position = Vector2(18, 12)
 	icon.size = Vector2(108, 112)
-	icon.texture = SHOP_APPLE_ART if product_id == "apple" else null
+	icon.texture = _shop_item_art(product_id)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(icon)
-	var name_text := str(data.name) if unlocked else "？？？"
+	var name_text := str(ITEM_NAMES[product_id]) if unlocked else "？？？"
 	var name_label := _row_label(name_text, 30, Rect2(142, 18, 280, 48), HORIZONTAL_ALIGNMENT_LEFT)
 	row.add_child(name_label)
 	var coin_icon := TextureRect.new()
@@ -389,6 +391,8 @@ func _build_product_row(product_id: String) -> void:
 	var price_label := _row_label(str(_unit_price(product_id)) if unlocked else "", 27, Rect2(220, 90, 90, 38), HORIZONTAL_ALIGNMENT_LEFT)
 	row.add_child(price_label)
 	var remaining_text := "好像還沒有進貨。" if not unlocked else ("今日售完" if remaining <= 0 else "剩餘 %d" % remaining)
+	if shop_selling:
+		remaining_text = "持有 %d" % remaining
 	var intro_label := _row_label("介紹", 22, Rect2(430, 20, 105, 38), HORIZONTAL_ALIGNMENT_CENTER)
 	intro_label.add_theme_color_override("font_color", Color("#477445"))
 	row.add_child(intro_label)
@@ -454,7 +458,6 @@ func _clear_product_detail() -> void:
 	shop_detail_icon.texture = null
 	shop_detail_title.text = ""
 	shop_detail_price.text = ""
-	shop_detail_description.text = ""
 	shop_quantity_label.text = "1"
 	shop_minus_button.disabled = true
 	shop_plus_button.disabled = true
@@ -467,6 +470,15 @@ func _maximum_purchase_quantity() -> int:
 	if unit <= 0:
 		return 0
 	return mini(3, mini(_daily_remaining(selected_product), _coin_amount() / unit))
+
+func _maximum_shop_quantity() -> int:
+	return _item_amount(selected_product) if shop_selling else _maximum_purchase_quantity()
+
+func _shop_item_art(item_id: String) -> Texture2D:
+	match item_id:
+		"apple": return SHOP_APPLE_ART
+		"carrot": return SHOP_CARROT_ART
+		_: return null
 
 func _shop_label(text: String, font_size: int, rect: Rect2, alignment: HorizontalAlignment) -> Label:
 	var label := _label(text, font_size, Color("#4b2c20"))
@@ -492,6 +504,28 @@ func _shop_hit_area(node_name: String, rect: Rect2, tooltip: String) -> Button:
 	shop_artwork_root.add_child(button)
 	return button
 
+func _shop_mode_tab(title: String, rect: Rect2, selling: bool) -> Button:
+	var button := _shop_hit_area(title, rect, title)
+	button.text = title
+	button.flat = false
+	button.toggle_mode = true
+	button.add_theme_font_size_override("font_size", 25)
+	for state: String in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
+		button.add_theme_color_override(state, Color("#40573e"))
+	button.add_theme_stylebox_override("normal", UIStyleFactory.panel(Color("#fff8e9"), Color("#c8a77d"), 14, 2))
+	button.add_theme_stylebox_override("hover", UIStyleFactory.panel(Color("#fff1d9"), Color("#c8a77d"), 14, 2))
+	button.add_theme_stylebox_override("pressed", UIStyleFactory.panel(Color("#dce9bd"), Color("#80965c"), 14, 2))
+	button.add_theme_stylebox_override("hover_pressed", button.get_theme_stylebox("pressed"))
+	button.pressed.connect(_set_shop_selling.bind(selling))
+	return button
+
+func _shop_sale_label(title: String, font_size: int, rect: Rect2, background: Color, ink: Color, alignment := HORIZONTAL_ALIGNMENT_CENTER) -> void:
+	var label := _shop_label(title, font_size, rect, alignment)
+	label.add_theme_stylebox_override("normal", UIStyleFactory.panel(background, Color.TRANSPARENT, 7, 0))
+	label.add_theme_color_override("font_color", ink)
+	label.hide()
+	shop_sale_labels.append(label)
+
 func _fit_shop_artwork() -> void:
 	if shop_artwork_root == null:
 		return
@@ -504,6 +538,17 @@ func _open_shop() -> void:
 	_close_windows()
 	shop_window.show()
 	_fit_shop_artwork()
+	_set_shop_selling(false)
+
+func _set_shop_selling(selling: bool) -> void:
+	if shop_selling != selling:
+		selected_product = ""
+	shop_selling = selling
+	shop_buy_tab.set_pressed_no_signal(not selling)
+	shop_sell_tab.set_pressed_no_signal(selling)
+	shop_buy_button.tooltip_text = "販賣" if selling else "購買"
+	for label in shop_sale_labels:
+		label.visible = selling
 	_refresh_shop()
 
 func _refresh_shop() -> void:
@@ -511,10 +556,12 @@ func _refresh_shop() -> void:
 	if shop_selection_overlay.get_parent() != shop_artwork_root:
 		shop_selection_overlay.reparent(shop_artwork_root)
 	shop_selection_overlay.hide()
-	_clear(shop_list)
+	for child in shop_list.get_children():
+		shop_list.remove_child(child)
+		child.queue_free()
 	shop_product_rows.clear()
-	var today_products := _today_product_ids()
-	if today_products.is_empty():
+	var products: Array = ShopManager.SALE_PRICES.keys() if shop_selling else _today_product_ids()
+	if products.is_empty():
 		selected_product = ""
 		var empty := _label("好像還沒有開始營業。", 25, Color("#665442"))
 		empty.custom_minimum_size = Vector2(585, 100)
@@ -522,12 +569,12 @@ func _refresh_shop() -> void:
 		shop_list.add_child(empty)
 		_clear_product_detail()
 		return
-	for product_id in today_products:
+	for product_id: String in products:
 		_build_product_row(product_id)
-	if not today_products.has(selected_product) or not _is_product_unlocked(selected_product):
+	if not products.has(selected_product) or (not shop_selling and not _is_product_unlocked(selected_product)):
 		selected_product = ""
-		for product_id in today_products:
-			if _is_product_unlocked(product_id):
+		for product_id: String in products:
+			if shop_selling or _is_product_unlocked(product_id):
 				selected_product = product_id
 				break
 	if selected_product.is_empty():
@@ -547,7 +594,7 @@ func _select_product(product_id: String) -> void:
 	_update_product_detail()
 
 func _change_quantity(delta: int) -> void:
-	var maximum := _maximum_purchase_quantity()
+	var maximum := _maximum_shop_quantity()
 	if maximum < 1:
 		purchase_quantity = 1
 	else:
@@ -557,41 +604,52 @@ func _change_quantity(delta: int) -> void:
 func _update_product_detail() -> void:
 	if selected_product.is_empty():
 		return
-	var data: Dictionary = PRODUCT_DATA[selected_product]
 	var unit := _unit_price(selected_product)
-	var maximum := _maximum_purchase_quantity()
+	var maximum := _maximum_shop_quantity()
 	if maximum > 0:
 		purchase_quantity = mini(purchase_quantity, maximum)
 	else:
 		purchase_quantity = 1
-	shop_detail_title.text = str(data.name)
-	shop_detail_icon.texture = SHOP_APPLE_ART if selected_product == "apple" else null
+	shop_detail_title.text = str(ITEM_NAMES[selected_product])
+	shop_detail_icon.texture = _shop_item_art(selected_product)
 	shop_detail_price.text = str(unit)
-	shop_detail_description.text = str(data.description)
-	shop_quantity_label.text = str(purchase_quantity)
+	shop_quantity_label.text = "0" if shop_selling and maximum == 0 else str(purchase_quantity)
 	shop_minus_button.disabled = purchase_quantity <= 1 or maximum < 1
 	shop_plus_button.disabled = maximum < 1 or purchase_quantity >= maximum
 	shop_buy_button.disabled = maximum < 1 or purchase_quantity > maximum
 
-func _confirm_purchase() -> void:
-	if selected_product.is_empty():
+func _confirm_shop_transaction() -> void:
+	if selected_product.is_empty() or shop_buy_button.disabled:
 		return
-	var data: Dictionary = PRODUCT_DATA[selected_product]
+	var item_name := str(ITEM_NAMES[selected_product])
 	var total := _unit_price(selected_product) * purchase_quantity
-	_enqueue_modal("確認購買", "要購買：\n\n%s ×%d\n\n總共需要：\n🪙 %d" % [data.name, purchase_quantity, total], 55, _purchase_selected)
+	if shop_selling:
+		_enqueue_modal("確認販賣", "要販賣：\n\n%s ×%d\n\n可獲得：\n🪙 %d" % [item_name, purchase_quantity, total], 55, _sell_selected.bind(selected_product, purchase_quantity))
+	else:
+		_enqueue_modal("確認購買", "要購買：\n\n%s ×%d\n\n總共需要：\n🪙 %d" % [item_name, purchase_quantity, total], 55, _purchase_selected.bind(selected_product, purchase_quantity))
 
-func _purchase_selected() -> void:
+func _sell_selected(item_id: String, quantity: int) -> void:
+	var manager := _manager("shop_manager") as ShopManager
+	if manager == null or not manager.sell(item_id, quantity):
+		_enqueue_modal("無法販賣", "背包裡沒有足夠的物品可販賣。", 80)
+		_refresh_shop()
+		return
+	var coins := int(ShopManager.SALE_PRICES[item_id]) * quantity
+	_enqueue_modal("賣出了！", "%s ×%d\n\n獲得 %d 金幣" % [ITEM_NAMES[item_id], quantity, coins], 65)
+	_refresh_shop()
+
+func _purchase_selected(product_id: String, quantity: int) -> void:
 	var manager := _manager("shop_manager")
 	if manager == null or not manager.has_method("purchase"):
 		_enqueue_modal("商店尚未開放", "目前無法完成交易，請稍後再試。", 80)
 		return
 	var coin_before := _coin_amount()
-	var result: Variant = manager.call("purchase", selected_product, purchase_quantity)
+	var result: Variant = manager.call("purchase", product_id, quantity)
 	if not _result_success(result):
 		_enqueue_modal("沒有買到", FAILURE_TEXT.get(_result_reason(result), "現在沒有辦法購買。"), 80)
 		return
-	var product_name: String = str(PRODUCT_DATA[selected_product].name)
-	_enqueue_modal("買到了！", "%s ×%d\n\n🪙 %d → %d" % [product_name, purchase_quantity, coin_before, _coin_amount()], 65)
+	var product_name: String = str(ITEM_NAMES[product_id])
+	_enqueue_modal("買到了！", "%s ×%d\n\n🪙 %d → %d" % [product_name, quantity, coin_before, _coin_amount()], 65)
 	_refresh_shop()
 
 func _open_cooking() -> void:
@@ -850,6 +908,8 @@ func _daily_remaining(product_id: String) -> int:
 	return int(manager.call("get_daily_remaining", product_id)) if manager != null and manager.has_method("get_daily_remaining") else int(PRODUCT_DATA[product_id].stock)
 
 func _unit_price(product_id: String) -> int:
+	if shop_selling:
+		return int(ShopManager.SALE_PRICES.get(product_id, 0))
 	var manager := _manager("shop_manager")
 	return int(manager.call("get_purchase_price", product_id, 1)) if manager != null and manager.has_method("get_purchase_price") else int(PRODUCT_DATA[product_id].price)
 

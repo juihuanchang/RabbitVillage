@@ -14,7 +14,9 @@ func _run() -> void:
 	var before := player.inventory_manager.to_dict()
 	_expect(ui.open_backpack_from_hotspot(false), "travel/general backpack entry opens warehouse")
 	ui._show_category("food")
-	_expect(ui.inventory_item_buttons.size() == 1 and ui.inventory_item_buttons.has("small_rice_ball"), "food category only shows small rice ball")
+	_expect(ui.inventory_item_buttons.has("small_rice_ball"), "food category keeps the small rice ball")
+	for id in ["carrot", "apple", "berry_juice"]:
+		_expect(ui.inventory_item_buttons.has(id) == (player.get_item_amount(id) > 0), id + " appears only when owned")
 	ui._select_item("small_rice_ball")
 	_expect(ui.detail_amount.text == "持有：%d" % player.get_item_amount("small_rice_ball"), "detail uses current amount")
 	_expect(ui.detail_total.text == "累積取得：%d" % player.inventory_manager.get_total_obtained("small_rice_ball"), "detail uses total obtained")
@@ -54,6 +56,7 @@ func _run() -> void:
 	ui.inventory_window.hide()
 	_expect(ui.open_backpack_from_hotspot(true), "food bowl entry opens warehouse")
 	_expect(ui._current_category() == "food" and ui.selected_item_id == "small_rice_ball", "food bowl selects small rice ball")
+	_test_food_acquisition(player, ui)
 	home.queue_free()
 	await process_frame
 	if failures.is_empty():
@@ -62,6 +65,40 @@ func _run() -> void:
 	else:
 		for failure in failures: push_error(failure)
 		quit(1)
+
+func _test_food_acquisition(player: RabbitCharacter, ui: Node) -> void:
+	var cycle := FarmCycleData.new()
+	cycle.farm_cycle_id = "warehouse_test_%s" % TimeManager.get_now()
+	cycle.ready_at = TimeManager.get_now() - 1.0
+	cycle.started_at = cycle.ready_at - 1.0
+	player.farm_manager.farm.plot_cycles[0] = cycle.to_dict()
+	_expect(player.farm_manager.harvest_plot(0) != null, "test crop is harvested")
+	_expect_food_row(player, ui, "carrot", "胡蘿蔔")
+
+	player.currency_manager.add_coins(100, "test", "warehouse_test")
+	player.shop_manager.refresh_product_unlocks(60)
+	for id in ["apple", "berry_juice"]:
+		if not player.daily_shop_manager.has_offer(id):
+			var offer := DailyShopOfferData.new()
+			offer.product_id = id
+			offer.day_key = player.daily_shop_manager.state.day_key
+			player.daily_shop_manager.state.daily_offers.append(offer.to_dict())
+		player.daily_shop_manager.state.daily_purchase_amounts.erase(id)
+		_expect(player.shop_manager.purchase(id, 1).success, id + " is purchased from the shop")
+		_expect_food_row(player, ui, id, "蘋果" if id == "apple" else "莓果汁")
+	var amount := player.get_item_amount("berry_juice")
+	if amount > 0:
+		player.inventory_manager.remove_item("berry_juice", amount, "test", "warehouse_test")
+	_expect(not ui.inventory_item_buttons.has("berry_juice"), "food disappears when its amount reaches zero")
+
+func _expect_food_row(player: RabbitCharacter, ui: Node, id: String, title: String) -> void:
+	var button := ui.inventory_item_buttons.get(id) as Button
+	_expect(button != null, id + " appears in the open food list")
+	if button == null:
+		return
+	var row := button.get_parent()
+	_expect(row.get_node("ItemName").text == title, id + " shows its localized name")
+	_expect(row.get_node("ItemAmount").text == "×%d" % player.get_item_amount(id), id + " shows the current quantity")
 
 func _expect(condition: bool, message: String) -> void:
 	if not condition: failures.append(message)

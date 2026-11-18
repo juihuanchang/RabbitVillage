@@ -72,7 +72,7 @@ func _click_button(button: Button) -> void:
 func _close_windows(home: Node) -> void:
 	home.get_node("VillageEconomyUI").call("_close_windows")
 	home.get_node("HomeActivityUI").location_popup.hide()
-	home.get_node("CanvasLayer/AUI/ActivityPopup").hide()
+	home.get_node("CanvasLayer/ActivityPopup").hide()
 	var building := home.get_node("VillageBuildingUI")
 	building.call("_close_modal")
 	building.village_info_window.hide()

@@ -374,15 +374,9 @@ func open_village_info_from_hotspot() -> bool:
 	return village_info_window.visible
 
 func open_farm_from_hotspot() -> bool:
-	var player := _player()
-	if player == null:
+	if _player() == null:
 		return false
 	_sync_formal_buildings_to_view()
-	# The garden map entrance becomes usable as soon as the building is unlocked.
-	# Requiring COMPLETED here left unlocked saves trapped in the legacy info modal.
-	if states.get("carrot_farm", BuildingState.LOCKED) == BuildingState.LOCKED:
-		_show_message("小菜園尚未開放", _unlock_hint("carrot_farm"))
-		return true
 	_open_farm_popup()
 	return true
 
@@ -435,11 +429,11 @@ func _open_cafe() -> void:
 
 func _start_cafe_activity(activity_id: String) -> void:
 	var player := _player()
-	if player == null or not player.has_method("start_cafe_activity"): return
-	var result: Variant = player.call("start_cafe_activity", activity_id)
-	if result is Dictionary and bool(result.get("ok", false)):
+	if player == null: return
+	var result := player.start_activity(activity_id)
+	if bool(result.get("ok", false)):
 		cafe_view.hide(); _show_message("咖啡廳活動開始", "小麥開始了新的咖啡廳活動。")
-	else: _show_message("現在無法開始", str(result.get("reason", "請稍後再試")) if result is Dictionary else "請稍後再試")
+	else: _show_message("現在無法開始", str(result.get("reason", "請稍後再試")))
 
 func _clear_build_slots() -> void:
 	for child in slot_layer.get_children():
@@ -1124,7 +1118,7 @@ func _on_carrot_seed_pressed() -> void:
 		return
 	if farm_active_plot_index < 0:
 		for candidate in [1, 0, 2]:
-			if player.farm_manager.get_plot_state(candidate) == FarmState.IDLE:
+			if player.farm_manager.get_plot_state(candidate) in [FarmState.IDLE, FarmState.LOCKED]:
 				farm_active_plot_index = candidate
 				break
 		if farm_active_plot_index < 0:
@@ -1133,11 +1127,8 @@ func _on_carrot_seed_pressed() -> void:
 	var adopted_now := false
 	if not player.building_manager.is_building_completed("carrot_farm"):
 		_sync_formal_buildings_to_view()
-		if states.get("carrot_farm", BuildingState.LOCKED) == BuildingState.LOCKED:
-			_show_message("小菜園尚未開放", _unlock_hint("carrot_farm"))
-			return
 		# The old construction UI is no longer part of the player flow. Promote an
-		# already-unlocked garden through the existing public adoption API when the
+		# unbuilt garden through the existing public adoption API when the
 		# player plants for the first time, so FarmManager keeps its completion rule.
 		var farm_slot := _slot_id_from_index(int(placements.get("carrot_farm", 0)))
 		adopted_now = player.adopt_completed_building("carrot_farm", farm_slot)

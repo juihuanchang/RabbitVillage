@@ -10,6 +10,11 @@ const FOOD_NAMES := {
 	"forest_salad": "森林沙拉", "berry_toast": "莓果吐司", "picnic_snack": "野餐點心"
 }
 const DESTINATIONS := [["auto", "自動"], ["forest", "森林"], ["lake", "湖邊"]]
+const TRAVEL_ACTIVITIES := {
+	"auto": ["forest_walk", "forest_explore", "fishing"],
+	"forest": ["forest_walk", "forest_explore"],
+	"lake": ["fishing"]
+}
 
 @onready var player: RabbitCharacter = get_parent().get_node("Background/Player") as RabbitCharacter
 
@@ -56,6 +61,8 @@ func _ready() -> void:
 	player.travel_manager.travel_preparation_changed.connect(func(_value: TravelPreparationData) -> void: _refresh())
 	player.travel_manager.travel_started.connect(func(_value: ActiveTravelData) -> void: _refresh())
 	player.travel_manager.travel_completed.connect(func(_value: TravelHistoryEntry) -> void: _refresh())
+	player.activity_manager.activity_started.connect(func(_value: ActiveActivityData) -> void: _refresh())
+	player.activity_manager.activity_completed.connect(func(_value: ActiveActivityData) -> void: _refresh())
 	player.inventory_manager.inventory_changed.connect(func(_id: String, _old: int, _new: int, _source: String, _source_id: String) -> void: _refresh())
 	_fit_artwork()
 
@@ -222,7 +229,7 @@ func _refresh() -> void:
 	_fill_destinations(previous_destination if not previous_destination.is_empty() else preparation.destination_preference)
 	_fill_foods(previous_food if not previous_food.is_empty() else preparation.food_id)
 	_fill_items(previous_item if not previous_item.is_empty() else preparation.item_id)
-	var locked := manager.is_preparation_locked()
+	var locked := manager.is_preparation_locked() or player.activity_manager.has_active_activity()
 	status_label.text = _travel_status(manager, preparation)
 	for option: OptionButton in [frog_options, destination_options, food_options, item_options]:
 		option.disabled = locked
@@ -232,7 +239,8 @@ func _refresh() -> void:
 func _fill_frogs(selected_id: String) -> void:
 	frog_options.clear()
 	var display_name := player.rabbit_data.rabbit_name.strip_edges() if player.rabbit_data != null else player.rabbit_name.strip_edges()
-	if display_name.is_empty(): display_name = "小麥"
+	if display_name.is_empty() or display_name.to_lower() == "amy":
+		display_name = "小麥"
 	_add_option(frog_options, display_name, FROG_ID, selected_id)
 
 func _fill_destinations(selected_id: String) -> void:
@@ -263,22 +271,40 @@ func _selected_id(option: OptionButton) -> String:
 
 func _travel_status(manager: TravelManager, preparation: TravelPreparationData) -> String:
 	if manager.get_active_travel() != null: return "旅行中"
+	if player.activity_manager.has_active_activity(): return "活動進行中"
 	var returned := false
 	for entry: TravelHistoryEntry in manager.get_history():
 		if entry.settlement_state == TravelHistoryEntry.SETTLEMENT_PENDING: return "已完成待結算"
 		returned = true
+	if food_options.item_count == 0: return "沒有旅行食物"
 	if preparation.prepared_at > 0.0: return "已準備"
 	return "已返回" if returned else "尚未準備"
 
 func _confirm() -> void:
-	if food_options.selected < 0 or player.travel_manager.is_preparation_locked(): return
-	player.travel_manager.prepare_travel_for_frog(
-		_selected_id(frog_options),
-		_selected_id(food_options),
-		_selected_id(item_options),
-		_selected_id(destination_options)
-	)
-	_refresh()
+	if not window.visible or confirm_button.disabled: return
+	var food_id := _selected_id(food_options)
+	var activities := player.activity_manager
+	var candidates: Array = TRAVEL_ACTIVITIES[_selected_id(destination_options)]
+	var available: Array[String] = []
+	var reason := ""
+	for activity_id: String in candidates:
+		var check := activities.can_start_activity(activity_id)
+		if check.ok:
+			available.append(activity_id)
+		else:
+			reason = check.reason
+	if not available.is_empty():
+		var result := activities.start_activity(available.pick_random(), food_id, player.inventory_manager)
+		if result.ok:
+			close_window()
+			return
+		reason = result.reason
+	status_label.text = {
+		"too_hungry": "太餓，無法出發",
+		"too_tired": "體力不足",
+		"already_active": "活動進行中",
+		"food_missing": "沒有旅行食物"
+	}.get(reason, "目前無法出發")
 
 func _open_inventory() -> void:
 	close_window()

@@ -226,7 +226,7 @@ func _populate_village() -> void:
 	_entry("村莊小店", func(): economy.call("_open_shop"))
 	_entry("森林", func(): activity.call("_open_location", "forest"))
 	_entry("湖邊", func(): activity.call("_open_location", "lake"))
-	_entry("咖啡廳", func(): building.call("_open_cafe"), player.building_manager.is_building_completed("coffee_shop"))
+	_entry("咖啡廳", func(): building.call("_open_cafe"))
 	_entry("小休息亭", func(): building.call("_open_rest_popup"), player.building_manager.is_building_completed("rest_pavilion"))
 	_entry("公告欄", func(): building.call("_open_notice_popup"), player.building_manager.is_building_completed("notice_board"))
 	_entry("建築／村莊發展", func(): building.call("_toggle_build_mode"))

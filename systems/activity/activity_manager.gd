@@ -17,7 +17,6 @@ var _life_event_manager: LifeEventManager
 var _growth_manager: GrowthManager
 var _activities: Dictionary = {}
 var _completed_record_ids: Dictionary = {}
-var _building_manager: BuildingManager
 var _currency_manager: CurrencyManager
 var _resident_manager: ResidentManager
 
@@ -38,7 +37,7 @@ func _register_shared(id: String, location: String, title: String, seconds: floa
 
 func setup(rabbit: RabbitData, rewards: RewardManager = null, life_events: LifeEventManager = null, growth: GrowthManager = null) -> void:
 	_rabbit = rabbit; _reward_manager = rewards; _life_event_manager = life_events; _growth_manager = growth
-func setup_cafe(buildings: BuildingManager, currency: CurrencyManager) -> void: _building_manager = buildings; _currency_manager = currency
+func setup_cafe(_buildings: BuildingManager, currency: CurrencyManager) -> void: _currency_manager = currency
 func setup_residents(residents: ResidentManager) -> void: _resident_manager = residents
 func register_activity(activity: ActivityData) -> bool:
 	if activity == null or activity.activity_id.is_empty(): return false
@@ -58,7 +57,6 @@ func can_start_activity(activity_id: String) -> Dictionary:
 	var activity := get_activity(activity_id)
 	if activity == null or not activity.is_unlocked or not VALID_LOCATIONS.has(activity.location_id): return _check(false, "invalid_activity")
 	if _rabbit == null: return _check(false, "invalid_activity")
-	if activity.location_id == "cafe" and (_building_manager == null or not _building_manager.is_building_completed("coffee_shop")): return _check(false, "cafe_not_completed")
 	if not activity.participant_resident_id.is_empty() and _resident_manager != null and (_resident_manager.get_resident(activity.participant_resident_id) == null or _resident_manager.get_resident(activity.participant_resident_id).state.state == ResidentStateData.LOCKED): return _check(false, "resident_unavailable")
 	if not activity.participant_resident_id.is_empty() and _resident_manager != null:
 		var resident_check := _resident_manager.can_start_shared_activity(activity.participant_resident_id, activity.activity_id)
@@ -69,12 +67,22 @@ func can_start_activity(activity_id: String) -> Dictionary:
 	return _check(true, "")
 func _check(success: bool, reason: String) -> Dictionary: return {"ok": success, "success": success, "reason": reason}
 
-func start_activity(activity_id: String) -> Dictionary:
+func start_activity(activity_id: String, travel_food_id := "", inventory: InventoryManager = null) -> Dictionary:
 	var check := can_start_activity(activity_id); last_error = str(check.reason)
 	if not check.ok: return check
-	var activity := get_activity(activity_id); var now := TimeManager.get_now()
-	active_activity = ActiveActivityData.new(_rabbit, activity, now); _rabbit.is_away = activity.activity_type == ActivityData.TYPE_OUTDOOR
-	_rabbit.current_activity = activity.activity_id; _rabbit.current_state = "resting" if activity.activity_type == ActivityData.TYPE_HOME else "active"
+	if not travel_food_id.is_empty() and (inventory == null or not inventory.has_item(travel_food_id)):
+		return _check(false, "food_missing")
+	var activity := get_activity(activity_id)
+	var now := TimeManager.get_now()
+	active_activity = ActiveActivityData.new(_rabbit, activity, now)
+	# Inventory changes save immediately. Stage the activity before consuming the food
+	# so that save includes both the departure and the updated inventory.
+	if not travel_food_id.is_empty() and not inventory.remove_item(travel_food_id, 1, "travel_departure", active_activity.activity_record_id):
+		active_activity = null
+		return _check(false, "food_missing")
+	_rabbit.is_away = activity.activity_type == ActivityData.TYPE_OUTDOOR
+	_rabbit.current_activity = activity.activity_id
+	_rabbit.current_state = "resting" if activity.activity_type == ActivityData.TYPE_HOME else "active"
 	activity_started.emit(active_activity); countdown_changed.emit(active_activity, active_activity.get_remaining_seconds(now))
 	return {"ok": true, "success": true, "reason": "", "active_activity": active_activity}
 

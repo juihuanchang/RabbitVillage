@@ -15,15 +15,15 @@ extends Node2D
 @onready var fishing_button: Button = $CanvasLayer/AUI/MainHUD/Margin/Layout/FishingButton
 @onready var diary_button: Button = $CanvasLayer/AUI/TopActions/DiaryButton
 @onready var hud_toggle_button: Button = $HUDMenuLayer/HUDToggleButton
-@onready var popup: Control = $CanvasLayer/AUI/ActivityPopup
-@onready var popup_card: PanelContainer = $CanvasLayer/AUI/ActivityPopup/Card
-@onready var popup_kicker: Label = $CanvasLayer/AUI/ActivityPopup/Card/Margin/Layout/Kicker
-@onready var popup_title: Label = $CanvasLayer/AUI/ActivityPopup/Card/Margin/Layout/Title
-@onready var popup_description: Label = $CanvasLayer/AUI/ActivityPopup/Card/Margin/Layout/Description
-@onready var popup_details: Label = $CanvasLayer/AUI/ActivityPopup/Card/Margin/Layout/Details
-@onready var popup_message: Label = $CanvasLayer/AUI/ActivityPopup/Card/Margin/Layout/Message
-@onready var start_button: Button = $CanvasLayer/AUI/ActivityPopup/Card/Margin/Layout/Buttons/Start
-@onready var cancel_button: Button = $CanvasLayer/AUI/ActivityPopup/Card/Margin/Layout/Buttons/Cancel
+@onready var popup: Control = $CanvasLayer/ActivityPopup
+@onready var popup_card: PanelContainer = $CanvasLayer/ActivityPopup/Card
+@onready var popup_kicker: Label = $CanvasLayer/ActivityPopup/Card/Margin/Layout/Kicker
+@onready var popup_title: Label = $CanvasLayer/ActivityPopup/Card/Margin/Layout/Title
+@onready var popup_description: Label = $CanvasLayer/ActivityPopup/Card/Margin/Layout/Description
+@onready var popup_details: Label = $CanvasLayer/ActivityPopup/Card/Margin/Layout/Details
+@onready var popup_message: Label = $CanvasLayer/ActivityPopup/Card/Margin/Layout/Message
+@onready var start_button: Button = $CanvasLayer/ActivityPopup/Card/Margin/Layout/Buttons/Start
+@onready var cancel_button: Button = $CanvasLayer/ActivityPopup/Card/Margin/Layout/Buttons/Cancel
 @onready var activity_status: PanelContainer = $CanvasLayer/AUI/ActivityStatus
 @onready var activity_title: Label = $CanvasLayer/AUI/ActivityStatus/Margin/Layout/Title
 @onready var remaining_label: Label = $CanvasLayer/AUI/ActivityStatus/Margin/Layout/Remaining
@@ -178,12 +178,13 @@ func _open_activity_popup(activity_id: String) -> void:
 	popup_kicker.text = str(location_names.get(activity_id, "村莊")).to_upper() + " ACTIVITY"
 	popup_title.text = activity.activity_name
 	popup_description.text = str(descriptions.get(activity_id, "和 小麥 一起度過一段悠閒時光。"))
-	popup_details.text = "%d 秒　　體力 %s　　飢餓 %s　　心情 %s" % [
-		int(activity.duration_seconds),
-		_signed_value(-activity.energy_cost),
-		_signed_value(activity.hunger_change),
-		_signed_value(activity.mood_reward)
-	]
+	popup_details.text = "%d 秒" % int(activity.duration_seconds)
+	if activity.activity_id not in ActivityData.TRAVEL_ACTIVITY_IDS:
+		popup_details.text += "　　體力 %s　　飢餓 %s　　心情 %s" % [
+			_signed_value(-activity.energy_cost),
+			_signed_value(activity.hunger_change),
+			_signed_value(activity.mood_reward)
+		]
 	start_button.text = "開始%s  →" % activity.activity_name
 	popup_message.text = ""
 	start_button.disabled = false

@@ -27,7 +27,7 @@ func _test_building_and_cafe() -> void:
 	var inventory := InventoryManager.new(); inventory.add_item("twig", 10, "test", "seed"); inventory.add_item("driftwood", 5, "test", "seed"); inventory.add_item("small_stone", 4, "test", "seed")
 	var village := VillageManager.new(); village.setup(village_data); var construction := ConstructionManager.new(); construction.setup(village_data, buildings, village); buildings.setup_economy(currency, inventory, construction)
 	var rabbit := RabbitData.new(); var activities := ActivityManager.new(); activities.setup(rabbit); activities.setup_cafe(buildings, currency)
-	_expect(not activities.can_start_activity("cafe_hot_drink").ok, "Café activity must be locked before construction completion")
+	_expect(activities.can_start_activity("cafe_hot_drink").ok, "Café activity can start before construction completion")
 	var placed := buildings.place_building("coffee_shop", "Slot01")
 	_expect(placed.ok and currency.get_coin_amount() == 20 and inventory.get_item_amount("twig") == 0 and inventory.get_item_amount("driftwood") == 0, "Placement must atomically consume full cost")
 	_expect(not buildings.place_building("coffee_shop", "Slot02").ok, "Duplicate building placement must fail")

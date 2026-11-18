@@ -1,10 +1,68 @@
 [gd_scene format=3 uid="uid://bqx8n2k7p4mwr"]
 
 [ext_resource type="Script" uid="uid://bj4qhi0fndwf1" path="res://player/player.gd" id="1_player"]
-[ext_resource type="Texture2D" path="res://assets 美術、音效等素材(不放程式)/characters/MantouFrog.png" id="2_3c3w1"]
+[ext_resource type="Texture2D" path="res://assets 美術、音效等素材(不放程式)/characters/MantouFrogHop.png" id="2_hop"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_g4v7s"]
 size = Vector2(128, 126)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_hop0"]
+atlas = ExtResource("2_hop")
+region = Rect2(22, 92, 520, 390)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_hop1"]
+atlas = ExtResource("2_hop")
+region = Rect2(534, 92, 520, 390)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_hop2"]
+atlas = ExtResource("2_hop")
+region = Rect2(1016, 92, 520, 390)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_hop3"]
+atlas = ExtResource("2_hop")
+region = Rect2(54, 542, 520, 390)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_hop4"]
+atlas = ExtResource("2_hop")
+region = Rect2(580, 542, 520, 390)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_hop5"]
+atlas = ExtResource("2_hop")
+region = Rect2(1016, 542, 520, 390)
+
+[sub_resource type="SpriteFrames" id="SpriteFrames_player"]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_hop0")
+}],
+"loop": false,
+"name": &"idle",
+"speed": 5.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_hop0")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_hop1")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_hop2")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_hop3")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_hop4")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_hop5")
+}],
+"loop": true,
+"name": &"hop",
+"speed": 12.0
+}]
 
 [node name="Player" type="CharacterBody2D" unique_id=538310704]
 script = ExtResource("1_player")
@@ -13,7 +71,8 @@ script = ExtResource("1_player")
 position = Vector2(0, 1)
 shape = SubResource("RectangleShape2D_g4v7s")
 
-[node name="Sprite2D" type="Sprite2D" parent="." unique_id=1541158222]
+[node name="Sprite2D" type="AnimatedSprite2D" parent="." unique_id=1541158222]
 position = Vector2(0, -10)
-scale = Vector2(0.14, 0.14)
-texture = ExtResource("2_3c3w1")
+scale = Vector2(0.32, 0.32)
+sprite_frames = SubResource("SpriteFrames_player")
+animation = &"idle"

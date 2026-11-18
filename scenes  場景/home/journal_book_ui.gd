@@ -88,6 +88,10 @@ func _build_ui() -> void:
 	var close := _transparent_button(Rect2(1195, 15, 110, 95))
 	close.name = "CloseBook"
 	close.pressed.connect(close_window)
+	var back := _text_button("〈 返回", Rect2(1510, 22, 140, 54))
+	back.name = "BackButton"
+	back.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	back.pressed.connect(close_window)
 	for tab: Array in [["life", Rect2(108, 244, 110, 113)], ["travel", Rect2(108, 373, 110, 115)], ["album", Rect2(108, 503, 110, 118)]]:
 		var key: String = tab[0]
 		var marker := ColorRect.new()

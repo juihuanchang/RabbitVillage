@@ -13,11 +13,8 @@ func _run() -> void:
 	var player := home.get_node("Background/Player") as RabbitCharacter
 	var building := home.get_node("VillageBuildingUI")
 	var previous_record: Dictionary = player.village_data.building_records.get("carrot_farm", {}).duplicate(true)
-	player.village_data.building_records["carrot_farm"] = {
-		"building_id": "carrot_farm",
-		"state": BuildingState.AVAILABLE
-	}
-	_expect(building.open_farm_from_hotspot(), "unlocked small garden opens from the map hotspot")
+	player.village_data.building_records.erase("carrot_farm")
+	_expect(building.open_farm_from_hotspot(), "small garden opens before construction")
 	_expect(building.farm_window != null and building.farm_window.visible, "garden window is visible")
 	var home_ui := home.get_node("HomeMinimalUI")
 	_expect(not (home_ui.get("coin_label") as CanvasItem).visible, "home currency HUD is hidden over the garden")
@@ -41,6 +38,9 @@ func _run() -> void:
 	building.call("_close_farm_window")
 	_expect(not building.farm_window.visible, "return action closes the garden")
 	_expect((home_ui.get("coin_label") as CanvasItem).visible, "home currency HUD returns after closing the garden")
+	building.open_farm_from_hotspot()
+	building.call("_on_carrot_seed_pressed")
+	_expect(player.farm_manager.get_plot_state(1) == FarmState.GROWING, "first seed can be planted before unlocking the garden")
 	if previous_record.is_empty():
 		player.village_data.building_records.erase("carrot_farm")
 	else:

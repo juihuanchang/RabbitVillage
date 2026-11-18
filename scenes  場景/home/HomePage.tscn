@@ -12,6 +12,7 @@
 [ext_resource type="Script" uid="uid://bhslfpy0t6nft" path="res://scenes  場景/home/travel_preparation_ui.gd" id="12_travel_preparation"]
 [ext_resource type="Script" uid="uid://bbs1le4n8tquh" path="res://scenes  場景/home/home_minimal_ui.gd" id="13_home_minimal"]
 [ext_resource type="Script" uid="uid://bnrfpwokhn1np" path="res://scenes  場景/home/journal_book_ui.gd" id="14_journal_book"]
+[ext_resource type="AudioStream" uid="uid://dbp2r5xhlq8y0" path="res://assets 美術、音效等素材(不放程式)/音樂/Morning Dew.mp3" id="14_sqxx7"]
 [ext_resource type="PackedScene" path="res://scenes  場景/home/VillageView.tscn" id="15_village_view"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_cave_bed"]
@@ -328,55 +329,57 @@ theme_override_font_sizes/font_size = 15
 text = "預計完成  15:30:00"
 horizontal_alignment = 1
 
-[node name="ActivityPopup" type="Control" parent="CanvasLayer/AUI" unique_id=987219226]
+[node name="ActivityPopup" type="Control" parent="CanvasLayer" unique_id=987219226]
 visible = false
-anchors_preset = 0
+layout_mode = 3
+anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 
-[node name="Shade" type="ColorRect" parent="CanvasLayer/AUI/ActivityPopup" unique_id=891691323]
-layout_mode = 0
+[node name="Shade" type="ColorRect" parent="CanvasLayer/ActivityPopup" unique_id=891691323]
+layout_mode = 1
+anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 color = Color(0.06, 0.11, 0.07, 0.58)
 
-[node name="Card" type="PanelContainer" parent="CanvasLayer/AUI/ActivityPopup" unique_id=1819195116]
+[node name="Card" type="PanelContainer" parent="CanvasLayer/ActivityPopup" unique_id=1819195116]
 layout_mode = 0
-offset_left = 645.0
-offset_top = 260.0
-offset_right = 1275.0
-offset_bottom = 750.0
+offset_left = 600.0
+offset_top = 143.0
+offset_right = 1230.0
+offset_bottom = 633.0
 
-[node name="Margin" type="MarginContainer" parent="CanvasLayer/AUI/ActivityPopup/Card" unique_id=883349208]
+[node name="Margin" type="MarginContainer" parent="CanvasLayer/ActivityPopup/Card" unique_id=883349208]
 layout_mode = 2
 theme_override_constants/margin_left = 48
 theme_override_constants/margin_top = 38
 theme_override_constants/margin_right = 48
 theme_override_constants/margin_bottom = 38
 
-[node name="Layout" type="VBoxContainer" parent="CanvasLayer/AUI/ActivityPopup/Card/Margin" unique_id=1236164830]
+[node name="Layout" type="VBoxContainer" parent="CanvasLayer/ActivityPopup/Card/Margin" unique_id=1236164830]
 layout_mode = 2
 theme_override_constants/separation = 15
 
-[node name="Kicker" type="Label" parent="CanvasLayer/AUI/ActivityPopup/Card/Margin/Layout" unique_id=1208195574]
+[node name="Kicker" type="Label" parent="CanvasLayer/ActivityPopup/Card/Margin/Layout" unique_id=1208195574]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.46, 0.55, 0.35, 1)
 theme_override_font_sizes/font_size = 16
 text = "FOREST ACTIVITY"
 horizontal_alignment = 1
 
-[node name="Title" type="Label" parent="CanvasLayer/AUI/ActivityPopup/Card/Margin/Layout" unique_id=904974405]
+[node name="Title" type="Label" parent="CanvasLayer/ActivityPopup/Card/Margin/Layout" unique_id=904974405]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.2, 0.33, 0.21, 1)
 theme_override_font_sizes/font_size = 34
 text = "森林散步"
 horizontal_alignment = 1
 
-[node name="Description" type="Label" parent="CanvasLayer/AUI/ActivityPopup/Card/Margin/Layout" unique_id=1478143660]
+[node name="Description" type="Label" parent="CanvasLayer/ActivityPopup/Card/Margin/Layout" unique_id=1478143660]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.31, 0.27, 0.22, 1)
 theme_override_colors/font_shadow_color = Color(0, 0, 0, 0)
@@ -385,32 +388,32 @@ text = "讓 Amy 去森林呼吸新鮮空氣，
 也許會帶回一段可愛的小故事。"
 horizontal_alignment = 1
 
-[node name="Details" type="Label" parent="CanvasLayer/AUI/ActivityPopup/Card/Margin/Layout" unique_id=425246224]
+[node name="Details" type="Label" parent="CanvasLayer/ActivityPopup/Card/Margin/Layout" unique_id=425246224]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.34, 0.38, 0.29, 1)
 theme_override_font_sizes/font_size = 20
 text = "30 秒      體力 −5      飢餓 −3      心情 +3"
 horizontal_alignment = 1
 
-[node name="Message" type="Label" parent="CanvasLayer/AUI/ActivityPopup/Card/Margin/Layout" unique_id=164229252]
+[node name="Message" type="Label" parent="CanvasLayer/ActivityPopup/Card/Margin/Layout" unique_id=164229252]
 custom_minimum_size = Vector2(0, 28)
 layout_mode = 2
 theme_override_colors/font_color = Color(0.77, 0.25, 0.2, 1)
 theme_override_font_sizes/font_size = 17
 horizontal_alignment = 1
 
-[node name="Buttons" type="HBoxContainer" parent="CanvasLayer/AUI/ActivityPopup/Card/Margin/Layout" unique_id=503435230]
+[node name="Buttons" type="HBoxContainer" parent="CanvasLayer/ActivityPopup/Card/Margin/Layout" unique_id=503435230]
 layout_mode = 2
 theme_override_constants/separation = 12
 alignment = 1
 
-[node name="Cancel" type="Button" parent="CanvasLayer/AUI/ActivityPopup/Card/Margin/Layout/Buttons" unique_id=263165521]
+[node name="Cancel" type="Button" parent="CanvasLayer/ActivityPopup/Card/Margin/Layout/Buttons" unique_id=263165521]
 custom_minimum_size = Vector2(190, 54)
 layout_mode = 2
 theme_override_font_sizes/font_size = 19
 text = "再想一下"
 
-[node name="Start" type="Button" parent="CanvasLayer/AUI/ActivityPopup/Card/Margin/Layout/Buttons" unique_id=1814634190]
+[node name="Start" type="Button" parent="CanvasLayer/ActivityPopup/Card/Margin/Layout/Buttons" unique_id=1814634190]
 custom_minimum_size = Vector2(240, 54)
 layout_mode = 2
 theme_override_font_sizes/font_size = 19
@@ -556,3 +559,8 @@ script = ExtResource("13_home_minimal")
 
 [node name="JournalBookUI" type="Node" parent="." unique_id=1516598370]
 script = ExtResource("14_journal_book")
+
+[node name="AudioStreamPlayer" type="AudioStreamPlayer" parent="." unique_id=1622416362]
+stream = ExtResource("14_sqxx7")
+volume_db = -20.0
+autoplay = true
