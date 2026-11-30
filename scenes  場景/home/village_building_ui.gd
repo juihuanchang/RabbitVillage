@@ -4,6 +4,7 @@ const PAVILION_TEXTURE := preload("res://assets 美術、音效等素材(不放�
 const BOARD_TEXTURE := preload("res://assets 美術、音效等素材(不放程式)/buildings/notice_board.png")
 const FARM_TEXTURE := preload("res://assets 美術、音效等素材(不放程式)/buildings/carrot_farm.png")
 const GARDEN_UI_TEXTURE := preload("res://assets 美術、音效等素材(不放程式)/ui 介面/garden_ui.png")
+const GARDEN_SHOVEL_TEXTURE := preload("res://assets 美術、音效等素材(不放程式)/ui 介面/garden_shovel.png")
 const GARDEN_CARROT_CROP_TEXTURE := preload("res://assets 美術、音效等素材(不放程式)/ui 介面/garden_crop_carrot.png")
 const GARDEN_SPROUT_TEXTURE := preload("res://assets 美術、音效等素材(不放程式)/characters/sprout_mark.png")
 const GARDEN_SEED_TEXTURES := {
@@ -14,6 +15,14 @@ const GARDEN_SEED_TEXTURES := {
 	"strawberry": preload("res://assets 美術、音效等素材(不放程式)/ui 介面/garden_seed_strawberry.png")
 }
 const GARDEN_BASE_SIZE := Vector2(1673, 940)
+const GARDEN_CROP_ATLAS := preload("res://assets 美術、音效等素材(不放程式)/ui 介面/garden_crop_atlas.png")
+const GARDEN_CROP_REGIONS := {
+	"lettuce": Rect2(57, 126, 550, 352),
+	"tomato": Rect2(678, 84, 565, 418),
+	"mushroom": Rect2(63, 750, 526, 355),
+	"strawberry": Rect2(666, 711, 589, 406),
+}
+const GARDEN_PLOT_CENTERS := [Vector2(412, 543), Vector2(763, 543), Vector2(1118, 543)]
 const COFFEE_TEXTURE := preload("res://assets 美術、音效等素材(不放程式)/buildings/coffee_shop.png")
 const CAFE_VIEW_SCENE := preload("res://scenes  場景/cafe/CafeView.tscn")
 const BUILDING_IDS := ["coffee_shop", "rest_pavilion", "notice_board", "carrot_farm"]
@@ -61,12 +70,13 @@ var village_info_body: Label
 var village_info_button: Button
 var farm_window: Control
 var farm_artwork_root: Control
-var farm_main_status: Label
-var farm_crop_image: TextureRect
+var farm_plot_statuses: Array[Button] = []
 var farm_crop_images: Array[TextureRect] = []
+var farm_crop_textures := {"carrot": GARDEN_CARROT_CROP_TEXTURE}
 var farm_seed_panel: Control
-var farm_carrot_card: Button
-var farm_active_plot_index := -1
+var farm_seed_cards: Dictionary = {}
+var farm_selected_seed := "carrot"
+var farm_shovel_button: Button
 var _hide_farm_shortcut := false
 var _farm_hid_home_currency := false
 var _seen_pending_village_event := ""
@@ -919,43 +929,91 @@ func _create_farm_window() -> void:
 	artwork.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	farm_artwork_root.add_child(artwork)
 
-	_add_farm_hit_area("ReturnToVillage", Rect2(25, 18, 215, 82), _close_farm_window)
-	_add_farm_hit_area("SeedTab", Rect2(1115, 20, 180, 72), func() -> void: farm_seed_panel.show())
-	_add_farm_hit_area("FertilizerTab", Rect2(1300, 20, 180, 72), func() -> void: _show_message("肥料", "肥料功能會在後續農田擴充時開放。"))
-	_add_farm_hit_area("CatalogTab", Rect2(1485, 20, 175, 72), func() -> void: _show_message("小菜園圖鑑", "目前已登錄：胡蘿蔔。\n其他作物將在解鎖後加入圖鑑。"))
+	_create_farm_shovel()
 
-	# Growth state is kept internally, but the three floating status bubbles are
-	# intentionally not drawn over the garden artwork.
-	farm_main_status = Label.new()
-	farm_main_status.name = "FarmStatusState"
-	farm_main_status.visible = false
-	farm_artwork_root.add_child(farm_main_status)
-	for plot_index in 3:
-		var plot_rect := [
-			Rect2(210, 410, 370, 250),
-			Rect2(590, 410, 350, 250),
-			Rect2(945, 410, 370, 250)
-		][plot_index] as Rect2
-		_add_farm_hit_area("Plot%dHitArea" % (plot_index + 1), plot_rect, _on_farm_plot_pressed.bind(plot_index))
+	_add_farm_hit_area("ReturnToVillage", Rect2(25, 18, 215, 82), _return_from_farm)
+	_add_farm_hit_area("SeedTab", Rect2(1115, 20, 180, 72), func() -> void: farm_seed_panel.visible = not farm_seed_panel.visible)
+	_add_farm_hit_area("FertilizerTab", Rect2(1300, 20, 180, 72), func() -> void: _show_message("肥料", "目前可以直接種植種子。作物會依照各自的生長時間成熟。"))
+	_add_farm_hit_area("CatalogTab", Rect2(1485, 20, 175, 72), _open_farm_catalog)
+	_load_farm_crop_textures()
 
-	var crop_positions := [Vector2(258, 402), Vector2(623, 402), Vector2(978, 402)]
-	for plot_index in 3:
+	for plot_index in FarmManager.PLOT_COUNT:
+		var center: Vector2 = GARDEN_PLOT_CENTERS[plot_index]
+		var plot_action := _on_farm_plot_pressed.bind(plot_index)
+		var plot_rect := Rect2(center - Vector2(174, 100), Vector2(348, 205))
+		_add_farm_hit_area("Plot%dHitArea" % (plot_index + 1), plot_rect, plot_action)
+
 		var crop_image := TextureRect.new()
-		crop_image.name = "CarrotCrop%d" % (plot_index + 1)
-		crop_image.position = crop_positions[plot_index]
-		crop_image.size = Vector2(285, 210)
-		crop_image.texture = GARDEN_CARROT_CROP_TEXTURE
+		crop_image.name = "Plot%dCrop" % (plot_index + 1)
+		crop_image.position = center - Vector2(150, 93)
+		crop_image.size = Vector2(300, 174)
 		crop_image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		crop_image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		crop_image.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		crop_image.hide()
 		farm_artwork_root.add_child(crop_image)
 		farm_crop_images.append(crop_image)
-	# Compatibility alias used by the existing UI tests.
-	farm_crop_image = farm_crop_images[1]
+
+		var badge := Button.new()
+		badge.name = "Plot%dStatus" % (plot_index + 1)
+		badge.position = Vector2(center.x - 133, 292)
+		badge.size = Vector2(266, 98)
+		badge.focus_mode = Control.FOCUS_NONE
+		badge.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		badge.add_theme_font_size_override("font_size", 23)
+		for color_name: String in ["font_color", "font_hover_color", "font_pressed_color"]:
+			badge.add_theme_color_override(color_name, Color("#4b3725"))
+		badge.pressed.connect(plot_action)
+		farm_artwork_root.add_child(badge)
+		farm_plot_statuses.append(badge)
 
 	_create_farm_seed_panel()
 	farm_window.hide()
+
+func _create_farm_shovel() -> void:
+	farm_shovel_button = _add_farm_hit_area("GardenShovel", Rect2(1355, 370, 136, 184), _refresh_farm_window)
+	farm_shovel_button.toggle_mode = true
+	farm_shovel_button.tooltip_text = "鏟子｜選取後點菜圃挖除作物"
+	var selected_style := UIStyleFactory.panel(Color("#f9f1d859"), Color("#879e57"), 24, 3, 3)
+	farm_shovel_button.add_theme_stylebox_override("pressed", selected_style)
+	farm_shovel_button.add_theme_stylebox_override("hover_pressed", selected_style)
+
+	var ground_gradient := Gradient.new()
+	ground_gradient.offsets = PackedFloat32Array([0.0, 0.52, 1.0])
+	ground_gradient.colors = PackedColorArray([Color("#433b2461"), Color("#51452932"), Color("#51452900")])
+	var ground_texture := GradientTexture2D.new()
+	ground_texture.gradient = ground_gradient
+	ground_texture.width = 64
+	ground_texture.height = 32
+	ground_texture.fill = GradientTexture2D.FILL_RADIAL
+	ground_texture.fill_from = Vector2(0.5, 0.5)
+	ground_texture.fill_to = Vector2(1.0, 0.5)
+
+	var shadow := TextureRect.new()
+	shadow.name = "ShovelGroundShadow"
+	shadow.texture = ground_texture
+	shadow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	shadow.position = Vector2(18, 154)
+	shadow.size = Vector2(67, 24)
+	shadow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	farm_shovel_button.add_child(shadow)
+
+	var artwork := TextureRect.new()
+	artwork.texture = GARDEN_SHOVEL_TEXTURE
+	artwork.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	artwork.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	artwork.size = Vector2(136, 184)
+	artwork.modulate = Color("#f1eddf")
+	artwork.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	farm_shovel_button.add_child(artwork)
+
+func _load_farm_crop_textures() -> void:
+	for crop_id: String in GARDEN_CROP_REGIONS:
+		var texture := AtlasTexture.new()
+		texture.atlas = GARDEN_CROP_ATLAS
+		texture.region = GARDEN_CROP_REGIONS[crop_id]
+		texture.filter_clip = true
+		farm_crop_textures[crop_id] = texture
 
 func _add_farm_hit_area(node_name: String, rect: Rect2, action: Callable) -> Button:
 	var button := Button.new()
@@ -1007,56 +1065,58 @@ func _create_farm_seed_panel() -> void:
 	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	title_tab.add_child(title)
 
-	var specs := [
-		["lettuce", "生菜", "持續 6 小時", false],
-		["tomato", "番茄", "持續 8 小時", false],
-		["carrot", "胡蘿蔔", "持續 1 分鐘", true],
-		["mushroom", "蘑菇", "持續 6 小時", false],
-		["strawberry", "草莓", "持續 12 小時", false]
-	]
-	for index in specs.size():
-		var spec: Array = specs[index]
+	var crop_ids := GARDEN_SEED_TEXTURES.keys()
+	for index in crop_ids.size():
+		var crop_id: String = crop_ids[index]
 		var card := Button.new()
-		card.name = "%sSeedCard" % str(spec[0]).capitalize()
+		card.name = "%sSeedCard" % crop_id.capitalize()
 		card.position = Vector2(145 + index * 190, 32)
 		card.size = Vector2(166, 158)
 		card.focus_mode = Control.FOCUS_NONE
 		card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		var available := bool(spec[3])
-		var normal_color := Color("#eef4cce8") if available else Color("#fff7e8db")
-		var border_color := Color("#91a95f") if available else Color("#c9aa80")
-		card.add_theme_stylebox_override("normal", UIStyleFactory.panel(normal_color, border_color, 20, 3 if available else 1, 4))
-		card.add_theme_stylebox_override("hover", UIStyleFactory.panel(Color("#f1f5dfee") if available else Color("#fffaf0ed"), Color("#7f9c50") if available else Color("#b79368"), 20, 3 if available else 2, 5))
-		card.add_theme_stylebox_override("pressed", card.get_theme_stylebox("hover"))
+		card.toggle_mode = true
+		var normal_style := UIStyleFactory.panel(Color("#fff7e8db"), Color("#c9aa80"), 20, 1, 4)
+		var hover_style := UIStyleFactory.panel(Color("#fffaf0ed"), Color("#b79368"), 20, 2, 5)
+		var selected_style := UIStyleFactory.panel(Color("#eef4cce8"), Color("#91a95f"), 20, 3, 4)
+		card.add_theme_stylebox_override("normal", normal_style)
+		card.add_theme_stylebox_override("hover", hover_style)
+		card.add_theme_stylebox_override("pressed", selected_style)
+		card.add_theme_stylebox_override("hover_pressed", selected_style)
 		var icon := TextureRect.new()
 		icon.position = Vector2(36, 7)
 		icon.size = Vector2(94, 82)
-		icon.texture = GARDEN_SEED_TEXTURES[str(spec[0])]
+		icon.texture = GARDEN_SEED_TEXTURES[crop_id]
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(icon)
 		var label := Label.new()
+		label.name = "SeedLabel"
 		label.position = Vector2(7, 90)
 		label.size = Vector2(152, 58)
-		label.text = "%s\n%s" % [str(spec[1]), str(spec[2]) if available else "尚未解鎖"]
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		label.add_theme_font_size_override("font_size", 20)
-		label.add_theme_color_override("font_color", Color("#493726") if available else Color("#8d806e"))
+		label.add_theme_color_override("font_color", Color("#493726"))
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(label)
-		if available:
-			card.pressed.connect(_on_carrot_seed_pressed)
-			farm_carrot_card = card
-		else:
-			card.pressed.connect(_on_locked_seed_pressed.bind(str(spec[1])))
+		card.pressed.connect(_select_farm_seed.bind(crop_id))
 		farm_seed_panel.add_child(card)
+		farm_seed_cards[crop_id] = card
+	_select_farm_seed(farm_selected_seed)
+
+func _select_farm_seed(crop_id: String) -> void:
+	farm_selected_seed = crop_id
+	farm_shovel_button.set_pressed_no_signal(false)
+	for id: String in farm_seed_cards:
+		var card: Button = farm_seed_cards[id]
+		card.set_pressed_no_signal(id == crop_id)
+	_refresh_farm_window()
 
 func _layout_farm_window() -> void:
 	if farm_artwork_root == null:
 		return
-	var viewport_size := Vector2(get_tree().root.size)
+	var viewport_size := get_viewport().get_visible_rect().size
 	var scale_factor := minf(viewport_size.x / GARDEN_BASE_SIZE.x, viewport_size.y / GARDEN_BASE_SIZE.y)
 	farm_artwork_root.scale = Vector2.ONE * scale_factor
 	farm_artwork_root.position = (viewport_size - GARDEN_BASE_SIZE * scale_factor) * 0.5
@@ -1066,13 +1126,22 @@ func _open_farm_popup() -> void:
 		return
 	_close_modal()
 	_layout_farm_window()
+	farm_seed_panel.show()
+	_refresh_farm_seed_labels()
 	_refresh_farm_window()
 	farm_window.show()
 	_set_home_currency_for_farm(false)
 
+func _return_from_farm() -> void:
+	var navigation := get_parent().get_node_or_null("HomeMinimalUI")
+	if navigation != null:
+		navigation.call("switch_to_page", "village")
+	_close_farm_window()
+
 func _close_farm_window() -> void:
 	if farm_window != null:
 		farm_window.hide()
+		farm_shovel_button.set_pressed_no_signal(false)
 	_set_home_currency_for_farm(true)
 
 func _set_home_currency_for_farm(restore: bool) -> void:
@@ -1091,17 +1160,58 @@ func _set_home_currency_for_farm(restore: bool) -> void:
 		_farm_hid_home_currency = true
 
 func _refresh_farm_window() -> void:
-	if farm_main_status == null:
-		return
 	var player := _player()
 	if player == null:
 		return
-	farm_left = player.get_farm_remaining_seconds()
-	farm_state = player.get_farm_state()
-	farm_main_status.text = farm_state
-	for plot_index in 3:
-		var plot_state: String = player.farm_manager.get_plot_state(plot_index)
-		farm_crop_images[plot_index].visible = plot_state in [FarmState.GROWING, FarmState.READY]
+	var manager := player.farm_manager
+	for plot_index in FarmManager.PLOT_COUNT:
+		var plot_state := manager.get_plot_state(plot_index)
+		var crop_id := manager.get_plot_crop_id(plot_index)
+		var crop_image := farm_crop_images[plot_index]
+		crop_image.visible = not crop_id.is_empty()
+		if crop_image.visible:
+			crop_image.texture = farm_crop_textures[crop_id]
+		var badge := farm_plot_statuses[plot_index]
+		var text := "空菜圃\n點擊種植%s" % FarmCycleData.CROP_NAMES[farm_selected_seed]
+		match plot_state:
+			FarmState.GROWING:
+				text = "%s生長中\n%s" % [FarmCycleData.CROP_NAMES[crop_id], _format_farm_time(manager.get_plot_remaining_seconds(plot_index))]
+			FarmState.READY:
+				text = "%s已成熟\n點擊收成！" % FarmCycleData.CROP_NAMES[crop_id]
+		if farm_shovel_button.button_pressed:
+			match plot_state:
+				FarmState.GROWING:
+					text = "%s生長中\n點擊挖除" % FarmCycleData.CROP_NAMES[crop_id]
+				FarmState.READY:
+					text = "%s已成熟\n收起鏟子後收成" % FarmCycleData.CROP_NAMES[crop_id]
+				_:
+					text = "空菜圃\n沒有作物可挖除"
+		if badge.text != text:
+			badge.text = text
+		if badge.get_meta("plot_state", "") != plot_state:
+			badge.set_meta("plot_state", plot_state)
+			var background := Color("#f5edc9") if plot_state == FarmState.READY else Color("#f9f1d8")
+			var outline := Color("#83965a") if plot_state == FarmState.GROWING else Color("#b28a58")
+			badge.add_theme_stylebox_override("normal", UIStyleFactory.panel(background, outline, 38, 3, 5, Color(0, 0, 0, 0.16)))
+			badge.add_theme_stylebox_override("hover", UIStyleFactory.panel(background.lightened(0.16), outline, 38, 3, 5))
+			badge.add_theme_stylebox_override("pressed", badge.get_theme_stylebox("hover"))
+
+func _refresh_farm_seed_labels() -> void:
+	var player := _player()
+	if player == null:
+		return
+	for crop_id: String in farm_seed_cards:
+		var label := (farm_seed_cards[crop_id] as Button).get_node("SeedLabel") as Label
+		label.text = "%s\n%s" % [FarmCycleData.CROP_NAMES[crop_id], _format_farm_time(player.farm_manager.get_growth_seconds(crop_id))]
+
+func _open_farm_catalog() -> void:
+	var player := _player()
+	if player == null:
+		return
+	var lines := PackedStringArray()
+	for crop_id: String in GARDEN_SEED_TEXTURES:
+		lines.append("%s　%s　持有 %d" % [FarmCycleData.CROP_NAMES[crop_id], _format_farm_time(player.farm_manager.get_growth_seconds(crop_id)), player.get_item_amount(crop_id)])
+	_show_message("小菜園圖鑑", "\n".join(lines))
 
 func _format_farm_time(seconds: float) -> String:
 	var total := maxi(0, ceili(seconds))
@@ -1109,45 +1219,23 @@ func _format_farm_time(seconds: float) -> String:
 	var minutes := (total % 3600) / 60
 	var secs := total % 60
 	if hours > 0:
-		return "%d 小時 %02d 分" % [hours, minutes]
+		return "%d 小時" % hours if minutes == 0 and secs == 0 else "%d 小時 %02d 分" % [hours, minutes]
+	if secs == 0 and minutes > 0:
+		return "%d 分鐘" % minutes
 	return "%d 分 %02d 秒" % [minutes, secs]
 
-func _on_carrot_seed_pressed() -> void:
-	var player := _player()
-	if player == null:
-		return
-	if farm_active_plot_index < 0:
-		for candidate in [1, 0, 2]:
-			if player.farm_manager.get_plot_state(candidate) in [FarmState.IDLE, FarmState.LOCKED]:
-				farm_active_plot_index = candidate
-				break
-		if farm_active_plot_index < 0:
-			_show_message("土地都在使用中", "三塊土地目前都有胡蘿蔔正在生長。")
-			return
-	var adopted_now := false
+func _plant_farm_plot(player: RabbitCharacter, plot_index: int) -> void:
 	if not player.building_manager.is_building_completed("carrot_farm"):
 		_sync_formal_buildings_to_view()
-		# The old construction UI is no longer part of the player flow. Promote an
-		# unbuilt garden through the existing public adoption API when the
-		# player plants for the first time, so FarmManager keeps its completion rule.
 		var farm_slot := _slot_id_from_index(int(placements.get("carrot_farm", 0)))
-		adopted_now = player.adopt_completed_building("carrot_farm", farm_slot)
-		if not adopted_now:
+		if not player.adopt_completed_building("carrot_farm", farm_slot):
 			_show_message("目前不能種植", "小菜園尚未準備完成，請稍後再試。")
 			return
 		_sync_formal_buildings_to_view()
-	var plot_state: String = player.farm_manager.get_plot_state(farm_active_plot_index)
-	if plot_state == FarmState.READY:
-		_harvest_farm_from_window(farm_active_plot_index)
-		return
-	if plot_state == FarmState.GROWING:
-		_show_message("胡蘿蔔正在生長", "剩餘時間：%s" % _format_farm_time(player.farm_manager.get_plot_remaining_seconds(farm_active_plot_index)))
-		return
-	var result: Dictionary = player.farm_manager.start_growth_cycle_for_plot(farm_active_plot_index)
+	var result := player.farm_manager.start_growth_cycle_for_plot(plot_index, farm_selected_seed)
 	if bool(result.get("ok", false)):
 		player.save_now()
 		_refresh_farm_window()
-		farm_active_plot_index = -1
 	else:
 		_show_message("目前不能種植", str(result.get("reason", "請稍後再試。")))
 
@@ -1155,14 +1243,32 @@ func _on_farm_plot_pressed(plot_index: int) -> void:
 	var player := _player()
 	if player == null:
 		return
-	farm_active_plot_index = clampi(plot_index, 0, 2)
-	var plot_state: String = player.farm_manager.get_plot_state(farm_active_plot_index)
-	if plot_state == FarmState.READY:
-		_harvest_farm_from_window(farm_active_plot_index)
-	elif plot_state == FarmState.GROWING:
-		_show_message("胡蘿蔔正在生長", "這塊土地剩餘：%s" % _format_farm_time(player.farm_manager.get_plot_remaining_seconds(farm_active_plot_index)))
+	var manager := player.farm_manager
+	if farm_shovel_button.button_pressed:
+		if manager.get_plot_state(plot_index) == FarmState.GROWING:
+			var crop_name: String = FarmCycleData.CROP_NAMES[manager.get_plot_crop_id(plot_index)]
+			_show_confirm("挖除%s？" % crop_name, "確認後，這塊菜圃就能重新種植。挖除的作物無法收成。", _clear_farm_plot.bind(plot_index))
+		return
+	match manager.get_plot_state(plot_index):
+		FarmState.READY:
+			_harvest_farm_from_window(plot_index)
+		FarmState.GROWING:
+			var crop_name: String = FarmCycleData.CROP_NAMES[manager.get_plot_crop_id(plot_index)]
+			_show_message("%s正在生長" % crop_name, "這塊土地剩餘：%s" % _format_farm_time(manager.get_plot_remaining_seconds(plot_index)))
+		FarmState.IDLE, FarmState.LOCKED:
+			_plant_farm_plot(player, plot_index)
+
+func _clear_farm_plot(plot_index: int) -> void:
+	var player := _player()
+	if player == null:
+		return
+	farm_shovel_button.set_pressed_no_signal(false)
+	if player.farm_manager.clear_growing_plot(plot_index):
+		player.save_now()
+		_refresh_all()
 	else:
-		_on_carrot_seed_pressed()
+		_show_message("目前不能挖除", "鏟子只能挖除還在生長的作物。")
+	_refresh_farm_window()
 
 func _harvest_farm_from_window(plot_index := -1) -> void:
 	var player := _player()
@@ -1177,8 +1283,7 @@ func _harvest_farm_from_window(plot_index := -1) -> void:
 	_refresh_all()
 	_refresh_farm_window()
 
-func _on_locked_seed_pressed(seed_name: String) -> void:
-	_show_message("%s尚未解鎖" % seed_name, "目前版本先開放胡蘿蔔。這個種子位置已經保留，後續解鎖後會直接接上。")
+
 
 func _show_message(title: String, body: String) -> void:
 	_show_actions(title, body, "知道了", func(): pass, "", func(): pass)

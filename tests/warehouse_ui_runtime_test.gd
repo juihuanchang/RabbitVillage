@@ -11,9 +11,13 @@ func _run() -> void:
 	for frame in 5: await process_frame
 	var player := home.get_node("Background/Player") as RabbitCharacter
 	var ui := home.get_node("RabbitLifeUI")
+	player.inventory_manager.add_item("small_stone", 6, "forest_explore", "warehouse_test")
+	player.inventory_manager.add_item("lettuce", 1, "farm_harvest", "warehouse_test")
 	var before := player.inventory_manager.to_dict()
 	_expect(ui.open_backpack_from_hotspot(false), "travel/general backpack entry opens warehouse")
+	_expect(not ui.selected_item_id.is_empty(), "warehouse opens with a selected item")
 	ui._show_category("food")
+	_expect(ui.inventory_title.visible and ui.inventory_title.text == "倉庫・食物", "food tab updates the warehouse heading")
 	_expect(ui.inventory_item_buttons.has("small_rice_ball"), "food category keeps the small rice ball")
 	for id in ["carrot", "apple", "berry_juice"]:
 		_expect(ui.inventory_item_buttons.has(id) == (player.get_item_amount(id) > 0), id + " appears only when owned")
@@ -26,7 +30,8 @@ func _run() -> void:
 		var id: String = material_ids[index]
 		_expect(ui.inventory_item_buttons.has(id), "material category contains " + id)
 		var row: Control = ui.inventory_item_buttons[id].get_parent() as Control
-		_expect(row.get_node_or_null("ItemIcon") is TextureRect, id + " row reserves icon TextureRect")
+		var icon := row.get_node("ItemIcon") as TextureRect
+		_expect(icon.texture != null, id + " row has its watercolor icon")
 		_expect(row.get_node_or_null("ItemName") is Label, id + " row has independent name label")
 		_expect(row.get_node_or_null("ItemAmount") is Label, id + " row has independent amount label")
 		_expect(row.get_node_or_null("RowBackground") is Panel, id + " row owns its background")
@@ -35,6 +40,9 @@ func _run() -> void:
 		_expect(ui.item_selection_overlay.visible, id + " uses the single selection overlay")
 		_expect(ui.item_selection_overlay.get_parent() == row and ui.item_selection_overlay.position == Vector2.ZERO, id + " selection scrolls with its item row")
 		_expect(ui.detail_title.text == ui.ITEM_NAMES[id], id + " updates right-side title")
+		_expect(ui.detail_icon.texture == icon.texture, id + " updates right-side artwork")
+		if id == "small_stone":
+			_expect(ui.detail_first.text.contains("森林探索"), "known source is displayed")
 	var scroll := ui.inventory_artwork_root.get_node("InventoryScroll") as ScrollContainer
 	var selected_row := ui.item_selection_overlay.get_parent() as Control
 	await process_frame
@@ -50,6 +58,7 @@ func _run() -> void:
 	_expect(ui.detail_icon is TextureRect and ui.detail_title_decoration is ColorRect, "detail layout reserves icon and title decoration")
 	_expect(ui.category_selection_overlay.visible and ui.category_selection_overlay.position == Vector2(278, 211), "material uses the shared dynamic category highlight")
 	ui._show_category("memory")
+	_expect(ui.inventory_title.visible and ui.inventory_title.text == "倉庫・紀念品", "memory tab updates the heading")
 	_expect(ui.category_selection_overlay.visible and ui.category_selection_overlay.position == Vector2(489, 211), "memory uses the same shared dynamic category highlight")
 	_expect(ui.inventory_item_buttons.is_empty(), "memory category does not invent inventory souvenirs")
 	_expect(player.inventory_manager.to_dict() == before, "browsing warehouse does not change inventory")
@@ -57,6 +66,19 @@ func _run() -> void:
 	_expect(ui.open_backpack_from_hotspot(true), "food bowl entry opens warehouse")
 	_expect(ui._current_category() == "food" and ui.selected_item_id == "small_rice_ball", "food bowl selects small rice ball")
 	_test_food_acquisition(player, ui)
+	await process_frame
+	for modal: CanvasItem in home.find_children(UIModalPresenter.MODAL_NODE_NAME, "ColorRect", true, false):
+		modal.hide()
+	ui.open_backpack_from_hotspot(false)
+	await process_frame
+	await _click(ui.inventory_tabs["memory"])
+	_expect(ui._current_category() == "memory", "mouse click opens the keepsake tab")
+	await _click(ui.inventory_tabs["material"])
+	await _click(ui.inventory_item_buttons["small_stone"])
+	_expect(ui.selected_item_id == "small_stone", "mouse click selects the stone")
+	var close := ui.inventory_artwork_root.get_node("CloseWarehouse") as Button
+	await _click(close)
+	_expect(not ui.inventory_window.visible, "mouse click closes the warehouse")
 	home.queue_free()
 	await process_frame
 	if failures.is_empty():
@@ -102,3 +124,16 @@ func _expect_food_row(player: RabbitCharacter, ui: Node, id: String, title: Stri
 
 func _expect(condition: bool, message: String) -> void:
 	if not condition: failures.append(message)
+
+func _click(button: Button) -> void:
+	var position := button.get_global_transform_with_canvas() * (button.size * 0.5)
+	var motion := InputEventMouseMotion.new()
+	motion.position = position
+	root.push_input(motion, true)
+	for pressed in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.position = position
+		event.pressed = pressed
+		root.push_input(event, true)
+	await process_frame

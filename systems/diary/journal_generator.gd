@@ -206,6 +206,10 @@ static func generate_farm_growth_journal(rabbit_name: String, journal_id: String
 	if template.is_empty():
 		return null
 	var entry := _base(journal_id, rabbit_name, "farm_growth", cycle.started_at, str(template.get("title", "胡蘿蔔開始生長")), str(template.get("content", "")))
+	if cycle.crop_id != "carrot":
+		var crop_name := str(FarmCycleData.CROP_NAMES.get(cycle.crop_id, "作物"))
+		entry.title = "%s開始生長" % crop_name
+		entry.content = "今天，%s在小菜園種下了%s。" % [rabbit_name, crop_name]
 	entry.building_id = "carrot_farm"
 	entry.farm_cycle_id = cycle.farm_cycle_id
 	entry.village_stage = stage
@@ -224,11 +228,15 @@ static func generate_harvest_journal(rabbit_name: String, journal_id: String, re
 	if template.is_empty():
 		return null
 	var entry := _base(journal_id, rabbit_name, "harvest", result.harvested_at, str(template.get("title", "胡蘿蔔收成")), str(template.get("content", "")))
+	if result.crop_id != "carrot":
+		var crop_name := str(FarmCycleData.CROP_NAMES.get(result.crop_id, "作物"))
+		entry.title = "%s收成" % crop_name
+		entry.content = "今天，%s在小菜園收成了 %d 份%s。" % [rabbit_name, result.amount, crop_name]
 	entry.building_id = "carrot_farm"
 	entry.farm_cycle_id = result.farm_cycle_id
 	entry.harvest_record_id = result.harvest_record_id
 	entry.village_stage = stage
-	entry.items = ["carrot:%d" % maxi(0, result.amount)]
+	entry.items = ["%s:%d" % [result.crop_id, maxi(0, result.amount)]]
 	entry.is_special_memory = first
 	entry.is_village_memory = first
 	return entry

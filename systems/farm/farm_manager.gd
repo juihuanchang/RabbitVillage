@@ -6,6 +6,12 @@ signal farm_ready(cycle: FarmCycleData)
 signal carrots_harvested(result: HarvestResult)
 
 const PLOT_COUNT := 3
+const OTHER_CROP_SECONDS := {
+	"lettuce": 21600.0,
+	"tomato": 28800.0,
+	"mushroom": 21600.0,
+	"strawberry": 43200.0,
+}
 
 var data: VillageData
 var farm := FarmData.new()
@@ -45,17 +51,30 @@ func start_next_growth_cycle() -> Dictionary:
 		return {"ok": false, "reason": "三塊土地都正在生長"}
 	return start_growth_cycle_for_plot(preferred)
 
-func start_growth_cycle_for_plot(plot_index: int) -> Dictionary:
+func get_growth_seconds(crop_id: String) -> float:
+	return farm.growth_seconds if crop_id == "carrot" else float(OTHER_CROP_SECONDS.get(crop_id, 0.0))
+
+func get_plot_crop_id(plot_index: int) -> String:
+	var state := get_plot_state(plot_index)
+	if state in [FarmState.GROWING, FarmState.READY]:
+		return FarmCycleData.from_dict(farm.plot_cycles[plot_index]).crop_id
+	return ""
+
+func start_growth_cycle_for_plot(plot_index: int, crop_id := "carrot") -> Dictionary:
 	if not buildings.is_building_completed("carrot_farm"):
 		return {"ok": false, "reason": "小農田尚未完工"}
 	if plot_index < 0 or plot_index >= PLOT_COUNT:
 		return {"ok": false, "reason": "無效的土地"}
 	if get_plot_state(plot_index) != FarmState.IDLE:
-		return {"ok": false, "reason": "這塊土地已有胡蘿蔔"}
+		return {"ok": false, "reason": "這塊土地已有作物"}
+	var duration := get_growth_seconds(crop_id)
+	if duration <= 0.0:
+		return {"ok": false, "reason": "找不到這種種子"}
 	var cycle := FarmCycleData.new()
 	cycle.farm_cycle_id = "farm_%d_%d_%d" % [int(TimeManager.get_now() * 1000000.0), plot_index, randi_range(1000, 9999)]
+	cycle.crop_id = crop_id
 	cycle.started_at = TimeManager.get_now()
-	cycle.ready_at = cycle.started_at + farm.growth_seconds
+	cycle.ready_at = cycle.started_at + duration
 	farm.plot_cycles[plot_index] = cycle.to_dict()
 	village.register_farm_cycle_started()
 	_refresh_aggregate_state()
@@ -122,9 +141,17 @@ func check_farm_ready_state() -> bool:
 				break
 	return farm.state == FarmState.READY
 
+func clear_growing_plot(plot_index: int) -> bool:
+	if get_plot_state(plot_index) != FarmState.GROWING:
+		return false
+	farm.plot_cycles[plot_index] = {}
+	_refresh_aggregate_state()
+	_sync()
+	return true
+
 func harvest_carrots() -> HarvestResult:
 	for index in PLOT_COUNT:
-		if get_plot_state(index) == FarmState.READY:
+		if get_plot_state(index) == FarmState.READY and get_plot_crop_id(index) == "carrot":
 			return harvest_plot(index)
 	return null
 
@@ -140,17 +167,18 @@ func harvest_plot(plot_index: int) -> HarvestResult:
 	cycle.harvested_at = TimeManager.get_now()
 	farm.plot_cycles[plot_index] = {}
 	var amount := 10
-	village.register_carrot_harvest(amount)
+	village.register_carrot_harvest(amount if cycle.crop_id == "carrot" else 0)
 	village.add_village_experience(10)
 	var result := HarvestResult.new()
 	result.harvest_record_id = "harvest_%d_%d" % [int(cycle.harvested_at * 1000000.0), randi_range(1000, 9999)]
 	result.farm_cycle_id = cycle.farm_cycle_id
+	result.crop_id = cycle.crop_id
 	result.amount = amount
 	result.harvested_at = cycle.harvested_at
 	result.village_experience_reward = 10
 	result.is_first_harvest = first
 	if inventory != null:
-		inventory.add_item("carrot", amount, "farm_harvest", result.harvest_record_id)
+		inventory.add_item(cycle.crop_id, amount, "farm_harvest", result.harvest_record_id)
 	_refresh_aggregate_state()
 	_sync()
 	carrots_harvested.emit(result)

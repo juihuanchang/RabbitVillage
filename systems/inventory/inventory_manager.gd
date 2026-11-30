@@ -10,6 +10,9 @@ var _entries: Dictionary = {}
 func _init() -> void:
 	_register_item(ItemData.create("small_rice_ball", "小飯糰", "food", true))
 	_register_item(ItemData.create("carrot", "Carrot", "food", true))
+	for crop_id: String in FarmCycleData.CROP_NAMES:
+		if crop_id != "carrot":
+			_register_item(ItemData.create(crop_id, FarmCycleData.CROP_NAMES[crop_id], "material"))
 	_register_item(ItemData.create("leaf", "Leaf", "material"))
 	_register_item(ItemData.create("twig", "Twig", "material"))
 	_register_item(ItemData.create("small_stone", "Small Stone", "material"))

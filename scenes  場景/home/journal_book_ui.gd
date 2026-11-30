@@ -61,6 +61,11 @@ func close_window() -> void:
 	if navigation != null and navigation.selected_page == "diary":
 		navigation.call("switch_to_page", return_page)
 
+func _open_village() -> void:
+	var navigation := host.get_node_or_null("HomeMinimalUI")
+	if navigation != null and navigation.call("switch_to_page", "village"):
+		close_window()
+
 func _unhandled_input(event: InputEvent) -> void:
 	if is_open() and event.is_action_pressed("ui_cancel"):
 		close_window()
@@ -88,10 +93,9 @@ func _build_ui() -> void:
 	var close := _transparent_button(Rect2(1195, 15, 110, 95))
 	close.name = "CloseBook"
 	close.pressed.connect(close_window)
-	var back := _text_button("〈 返回", Rect2(1510, 22, 140, 54))
-	back.name = "BackButton"
-	back.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	back.pressed.connect(close_window)
+	var village := _transparent_button(Rect2(1310, 15, 110, 95))
+	village.name = "VillageMainButton"
+	village.pressed.connect(_open_village)
 	for tab: Array in [["life", Rect2(108, 244, 110, 113)], ["travel", Rect2(108, 373, 110, 115)], ["album", Rect2(108, 503, 110, 118)]]:
 		var key: String = tab[0]
 		var marker := ColorRect.new()

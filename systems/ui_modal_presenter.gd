@@ -78,6 +78,7 @@ static func show_actions(
 static func close(layer: CanvasLayer) -> void:
 	var modal := layer.get_node_or_null(MODAL_NODE_NAME)
 	if modal != null:
+		layer.remove_child(modal)
 		modal.queue_free()
 
 
