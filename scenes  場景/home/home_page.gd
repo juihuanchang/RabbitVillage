@@ -207,8 +207,26 @@ func _start_selected_activity() -> void:
 
 func _on_activity_started(active: ActiveActivityData) -> void:
 	activity_status.show()
-	var activity_locations := {"forest_walk": "森林", "forest_explore": "森林", "fishing": "湖邊", "home_rest": "家裡"}
-	activity_title.text = "小麥 正在%s · %s" % [active.activity.activity_name, str(activity_locations.get(active.activity.activity_id, "村莊"))]
+	var activity_locations := {
+		"forest_walk": "森林",
+		"forest_explore": "森林",
+		"fishing": "湖邊",
+		"home_rest": "家裡",
+		"cafe_hot_drink": "咖啡廳",
+		"cafe_help_serve": "咖啡廳",
+		"cafe_relax": "咖啡廳",
+		"cafe_chat": "咖啡廳",
+		"shared_cafe_time": "咖啡廳",
+	}
+	var activity_names := {
+		"cafe_hot_drink": "喝熱飲",
+		"cafe_help_serve": "幫忙端飲料",
+		"cafe_relax": "安靜坐一下",
+		"cafe_chat": "和咖啡師聊天",
+		"shared_cafe_time": "共度咖啡時光",
+	}
+	var display_name := str(activity_names.get(active.activity.activity_id, active.activity.activity_name))
+	activity_title.text = "小麥 正在%s · %s" % [display_name, str(activity_locations.get(active.activity.activity_id, "村莊"))]
 	_update_rabbit_status(player.get_rabbit_data())
 	_on_countdown_changed(active, active.get_remaining_seconds(TimeManager.get_now()))
 

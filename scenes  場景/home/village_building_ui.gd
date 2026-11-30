@@ -434,6 +434,8 @@ func _open_cafe() -> void:
 		cafe_view.back_requested.connect(cafe_view.hide)
 		cafe_view.activity_requested.connect(_start_cafe_activity)
 		cafe_layer.add_child(cafe_view)
+	if cafe_view.has_method("bind_player"):
+		cafe_view.call("bind_player", _player())
 	cafe_view.set_activity_enabled(true)
 	cafe_view.show()
 
@@ -442,8 +444,25 @@ func _start_cafe_activity(activity_id: String) -> void:
 	if player == null: return
 	var result := player.start_activity(activity_id)
 	if bool(result.get("ok", false)):
-		cafe_view.hide(); _show_message("咖啡廳活動開始", "小麥開始了新的咖啡廳活動。")
-	else: _show_message("現在無法開始", str(result.get("reason", "請稍後再試")))
+		if cafe_view != null and cafe_view.has_method("on_activity_started"):
+			cafe_view.call("on_activity_started", activity_id)
+		else:
+			cafe_view.hide(); _show_message("咖啡廳活動開始", "小麥開始了新的咖啡廳活動。")
+	else:
+		var reason := _cafe_error_text(str(result.get("reason", "")))
+		if cafe_view != null and cafe_view.visible and cafe_view.has_method("show_feedback"):
+			cafe_view.call("show_feedback", reason)
+		else:
+			_show_message("現在無法開始", reason)
+
+func _cafe_error_text(reason: String) -> String:
+	match reason:
+		"already_active": return "小麥 正在進行其他活動，等結束後再試吧！"
+		"too_hungry": return "小麥 肚子有點餓了，先回去吃點東西再來吧！"
+		"too_tired": return "小麥 有點累了，先安靜坐一下補充體力吧！"
+		"resident_unavailable": return "等咖啡廳完工並邀請咖啡師入住後，就能一起互動囉！"
+		"daily_limit": return "今天已經和咖啡師聊過好幾次了，明天再聊吧！"
+		_: return reason if not reason.is_empty() else "現在暫時無法開始活動。"
 
 func _clear_build_slots() -> void:
 	for child in slot_layer.get_children():
