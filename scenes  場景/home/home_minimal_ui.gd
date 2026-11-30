@@ -143,8 +143,9 @@ func _style_button(button: Button) -> void:
 	button.add_theme_font_size_override("font_size", 20)
 
 func switch_to_page(page: String) -> bool:
-	if page != "home" and page != "village": return false
+	if page != "home" and page != "village" and page != "forest": return false
 	var village := host.get_node_or_null("VillageView")
+	var forest := host.get_node_or_null("ForestView")
 	var room := host.get_node_or_null("Background/RoomHotspots")
 	if village == null or room == null: return false
 	close_menu()
@@ -154,6 +155,8 @@ func switch_to_page(page: String) -> bool:
 		player.call("set_in_home_room", is_home)
 	room.call("set_room_active", is_home)
 	village.call("set_page_active", page == "village")
+	if forest != null and forest.has_method("set_page_active"):
+		forest.call("set_page_active", page == "forest")
 	coin_label.visible = is_home
 	selected_page = page
 	_update_selection()
@@ -171,11 +174,11 @@ func toggle_menu(which: String) -> void:
 			close_menu()
 			host.call("_open_diary")
 		return
-	if (which == "home" or which == "village") and selected_page != which:
+	if (which == "home" or which == "village" or which == "forest") and selected_page != which:
 		switch_to_page(which)
 		return
-	# 村莊功能改由地圖上的對應地點直接進入，不再顯示舊的村莊彈出選單。
-	if which == "village":
+	# 村莊與森林功能改由地圖上的對應地點直接進入，不再顯示舊的彈出選單。
+	if which == "village" or which == "forest":
 		close_menu()
 		return
 	if active_menu == which:

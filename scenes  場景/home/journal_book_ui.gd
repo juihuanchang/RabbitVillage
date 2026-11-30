@@ -46,7 +46,7 @@ func is_open() -> bool:
 
 func open_window() -> void:
 	var navigation := host.get_node_or_null("HomeMinimalUI")
-	if navigation != null and navigation.selected_page in ["home", "village"]:
+	if navigation != null and navigation.selected_page in ["home", "village", "forest"]:
 		return_page = navigation.selected_page
 	category = "life"
 	page_index = 0

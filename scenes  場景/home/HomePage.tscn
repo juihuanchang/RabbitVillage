@@ -14,6 +14,7 @@
 [ext_resource type="Script" uid="uid://bnrfpwokhn1np" path="res://scenes  場景/home/journal_book_ui.gd" id="14_journal_book"]
 [ext_resource type="AudioStream" uid="uid://dbp2r5xhlq8y0" path="res://assets 美術、音效等素材(不放程式)/音樂/Morning Dew.mp3" id="14_sqxx7"]
 [ext_resource type="PackedScene" path="res://scenes  場景/home/VillageView.tscn" id="15_village_view"]
+[ext_resource type="Script" uid="uid://bclqb7re5ijp" path="res://scenes  場景/home/forest_view.gd" id="15_vtnd4"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_cave_bed"]
 size = Vector2(330, 260)
@@ -560,3 +561,8 @@ script = ExtResource("14_journal_book")
 stream = ExtResource("14_sqxx7")
 volume_db = -20.0
 autoplay = true
+
+[node name="ForestView" type="Node2D" parent="." unique_id=886479057]
+visible = false
+z_index = -4
+script = ExtResource("15_vtnd4")

@@ -76,7 +76,9 @@ func activate_hotspot(interaction_id: String) -> bool:
 		"shop":
 			host.get_node("VillageEconomyUI").call("_open_shop")
 			opened = true
-		"forest", "lake":
+		"forest":
+			opened = bool(host.get_node("HomeMinimalUI").call("switch_to_page", "forest"))
+		"lake":
 			host.get_node("HomeActivityUI").call("_open_location", interaction_id)
 			opened = true
 		"cafe":
