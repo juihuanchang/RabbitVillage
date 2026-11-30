@@ -3,6 +3,8 @@ extends CharacterBody2D
 
 signal rabbit_status_changed(rabbit: RabbitData)
 signal frog_poked(action_name: StringName)
+signal room_spot_interaction_started(spot_id: String)
+signal room_spot_interaction_finished(spot_id: String, completed: bool)
 
 @export_category("Rabbit")
 @export var rabbit_name := "Amy"
@@ -19,6 +21,7 @@ signal frog_poked(action_name: StringName)
 @export var room_bounds := Rect2(140.0, 520.0, 1640.0, 460.0)
 
 const FROG_ACTIONS_TEXTURE := preload("res://assets 美術、音效等素材(不放程式)/characters/MantouFrogActions.png")
+const FROG_DRINK_TEXTURE := preload("res://assets 美術、音效等素材(不放程式)/characters/MantouFrogDrink.png")
 const FROG_ACTION_REGIONS := {
 	&"flatten": Rect2(0, 0, 520, 390),
 	&"peek": Rect2(520, 0, 520, 390),
@@ -37,6 +40,70 @@ const POKE_REACTION_TEXTS := {
 	&"curl": ["縮成一顆小饅頭！", "圓滾滾～", "害羞地縮起來了"],
 	&"daydream": ["……", "正在放空發呆…", "思緒飄走了…"],
 }
+const ROOM_SPOT_MOVE_SPEED := 260.0
+const ROOM_SPOT_CONFIG := {
+	"cave_bed": {
+		"target": Vector2(228.0, 622.0),
+		"exit": Vector2(390.0, 725.0),
+		"duration": 8.0,
+		"energy_gain": 8,
+		"mood_gain": 4,
+		"start_text": "鑽進軟綿綿的洞穴床…",
+		"loop_texts": ["Zzz…", "呼嚕呼嚕…", "好溫暖…"],
+		"done_text": "睡得好舒服～ 體力 +8  心情 +4",
+		"wake_text": "揉揉眼睛醒來了！",
+		"face_left": false,
+	},
+	"water_basin": {
+		"target": Vector2(598.0, 584.0),
+		"exit": Vector2(615.0, 742.0),
+		"duration": 7.5,
+		"energy_gain": 4,
+		"mood_gain": 8,
+		"start_text": "撲通！潛進涼涼的水盆裡…",
+		"loop_texts": ["咕嚕咕嚕…", "只露眼睛發呆中…", "水涼涼的好舒服～"],
+		"done_text": "泡完水神清氣爽！心情 +8  體力 +4",
+		"wake_text": "甩甩水珠跳出來了！",
+		"face_left": false,
+	},
+}
+
+class _SpotVisualEffect extends Node2D:
+	var mode := ""
+	var elapsed := 0.0
+
+	func _draw() -> void:
+		if mode == "water_basin":
+			for ring_idx in 2:
+				var phase := fmod(elapsed * 0.55 + float(ring_idx) * 0.5, 1.0)
+				var rx := lerpf(46.0, 82.0, phase)
+				var ry := lerpf(9.0, 17.0, phase)
+				var alpha := (1.0 - phase) * 0.52
+				var color := Color(0.86, 0.97, 1.0, alpha)
+				var pts := PackedVector2Array()
+				for step in 33:
+					var angle := TAU * float(step) / 32.0
+					pts.append(Vector2(cos(angle) * rx, 16.0 + sin(angle) * ry))
+				draw_polyline(pts, color, 2.0, true)
+			for drop_idx in 2:
+				var dphase := fmod(elapsed * 0.7 + float(drop_idx) * 0.5, 1.0)
+				var bx := -10.0 + float(drop_idx) * 18.0 + sin(dphase * TAU) * 2.5
+				var by := 12.0 - dphase * 22.0
+				var ba := sin(dphase * PI) * 0.8
+				draw_circle(Vector2(bx, by), lerpf(2.8, 4.4, dphase), Color(0.92, 0.98, 1.0, ba * 0.45))
+				draw_arc(Vector2(bx, by), lerpf(2.8, 4.4, dphase), 0.0, TAU, 16, Color(0.75, 0.92, 0.98, ba), 1.4, true)
+		elif mode == "cave_bed":
+			var font := ThemeDB.fallback_font
+			if font == null:
+				return
+			for z_idx in 3:
+				var zphase := fmod(elapsed * 0.45 + float(z_idx) * 0.33, 1.0)
+				var drift_x := 22.0 + float(z_idx) * 14.0 + sin(zphase * TAU) * 5.0
+				var drift_y := -42.0 - zphase * 58.0
+				var alpha := sin(zphase * PI) * 0.85
+				var font_size := int(lerpf(16.0, 25.0, zphase))
+				var glyph := "Z" if z_idx == 2 else "z"
+				draw_string(font, Vector2(drift_x, drift_y), glyph, HORIZONTAL_ALIGNMENT_CENTER, -1, font_size, Color(0.36, 0.29, 0.22, alpha))
 
 var _roam_origin: Vector2
 var _roam_target: Vector2
@@ -53,6 +120,13 @@ var _poke_cooldown := 0.0
 var _reaction_bubble: PanelContainer
 var _reaction_label: Label
 var _reaction_tween: Tween
+var _room_spot_id := ""
+var _room_spot_phase := ""
+var _room_spot_elapsed := 0.0
+var _room_spot_bubble_elapsed := 0.0
+var _room_spot_loop_index := 0
+var _room_spot_switched_mid := false
+var _spot_effect: _SpotVisualEffect
 
 @onready var collision_shape: CollisionShape2D = $CollisionShape2D
 @onready var character_sprite: AnimatedSprite2D = $Sprite2D
@@ -104,6 +178,7 @@ func _ready() -> void:
 	_base_sprite_pos = character_sprite.position
 	_setup_cute_action_animations()
 	_create_reaction_bubble()
+	_create_spot_effect()
 	get_tree().auto_accept_quit = false
 	_attach_system_managers()
 	load_game_state()
@@ -237,11 +312,15 @@ func _process(delta: float) -> void:
 
 func _physics_process(delta: float) -> void:
 	if not _in_home_room or rabbit_data == null or rabbit_data.is_away:
+		if not _room_spot_id.is_empty():
+			stop_room_spot_interaction(false)
 		_clear_idle_action()
 		velocity = Vector2.ZERO
 		character_sprite.play(&"idle")
 		return
 	if not rabbit_data.current_activity.is_empty():
+		if not _room_spot_id.is_empty():
+			stop_room_spot_interaction(false)
 		velocity = Vector2.ZERO
 		if rabbit_data.current_activity == "home_rest":
 			_update_home_rest_action(delta)
@@ -251,6 +330,12 @@ func _physics_process(delta: float) -> void:
 		return
 	_home_rest_action_elapsed = 0.0
 	var direction := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+	if not _room_spot_id.is_empty():
+		if not direction.is_zero_approx():
+			stop_room_spot_interaction(false)
+		else:
+			_process_room_spot_interaction(delta)
+			return
 	if not direction.is_zero_approx():
 		_was_manually_moving = true
 		_clear_idle_action()
@@ -338,6 +423,12 @@ func _setup_cute_action_animations() -> void:
 		atlas.atlas = FROG_ACTIONS_TEXTURE
 		atlas.region = FROG_ACTION_REGIONS[action_name]
 		frames.add_frame(action_name, atlas)
+	if frames.has_animation(&"drink"):
+		frames.remove_animation(&"drink")
+	frames.add_animation(&"drink")
+	frames.set_animation_loop(&"drink", false)
+	frames.set_animation_speed(&"drink", 5.0)
+	frames.add_frame(&"drink", FROG_DRINK_TEXTURE)
 	character_sprite.sprite_frames = frames
 
 
@@ -400,6 +491,13 @@ func is_point_on_frog(world_point: Vector2) -> bool:
 
 func poke() -> StringName:
 	if _poke_cooldown > 0.0 or not _can_be_poked():
+		return &""
+	if not _room_spot_id.is_empty():
+		_poke_cooldown = POKE_COOLDOWN_SECONDS
+		if _room_spot_phase == "active":
+			stop_room_spot_interaction(true)
+			frog_poked.emit(&"peek")
+			return &"peek"
 		return &""
 	_poke_cooldown = POKE_COOLDOWN_SECONDS
 	_was_manually_moving = false
@@ -497,6 +595,171 @@ func _hide_reaction_bubble() -> void:
 		_reaction_bubble.hide()
 
 
+func _create_spot_effect() -> void:
+	_spot_effect = _SpotVisualEffect.new()
+	_spot_effect.name = "RoomSpotEffect"
+	_spot_effect.visible = false
+	add_child(_spot_effect)
+
+
+func get_active_room_spot() -> String:
+	return _room_spot_id
+
+
+func is_using_room_spot() -> bool:
+	return not _room_spot_id.is_empty()
+
+
+func start_room_spot_interaction(spot_id: String) -> Dictionary:
+	if not ROOM_SPOT_CONFIG.has(spot_id):
+		return {"ok": false, "reason": "invalid_spot"}
+	if not _in_home_room or rabbit_data == null or rabbit_data.is_away or not rabbit_data.current_activity.is_empty():
+		return {"ok": false, "reason": "busy"}
+	if _room_spot_id == spot_id and _room_spot_phase in ["entering", "active"]:
+		return {"ok": true, "spot_id": spot_id, "already_active": true}
+	_clear_idle_action()
+	_stop_spot_effect()
+	_was_manually_moving = false
+	_room_spot_id = spot_id
+	_room_spot_phase = "entering"
+	_room_spot_elapsed = 0.0
+	_room_spot_bubble_elapsed = 0.0
+	_room_spot_loop_index = 0
+	_room_spot_switched_mid = false
+	velocity = Vector2.ZERO
+	room_spot_interaction_started.emit(spot_id)
+	return {"ok": true, "spot_id": spot_id}
+
+
+func stop_room_spot_interaction(return_to_floor := true) -> void:
+	if _room_spot_id.is_empty():
+		return
+	var spot_id := _room_spot_id
+	var config: Dictionary = ROOM_SPOT_CONFIG.get(spot_id, {})
+	_stop_spot_effect()
+	_clear_idle_action()
+	if return_to_floor and _room_spot_phase == "active":
+		_room_spot_phase = "exiting"
+		_show_reaction_bubble(str(config.get("wake_text", "跳出來了！")))
+		room_spot_interaction_finished.emit(spot_id, false)
+		return
+	_room_spot_id = ""
+	_room_spot_phase = ""
+	_room_spot_elapsed = 0.0
+	_room_spot_bubble_elapsed = 0.0
+	velocity = Vector2.ZERO
+	position = Vector2(
+		clampf(position.x, room_bounds.position.x, room_bounds.end.x),
+		clampf(position.y, room_bounds.position.y, room_bounds.end.y)
+	)
+	_roam_target = position
+	_roam_wait = randf_range(roam_rest_min_seconds, roam_rest_max_seconds)
+	if is_instance_valid(character_sprite):
+		character_sprite.play(&"idle")
+	room_spot_interaction_finished.emit(spot_id, false)
+
+
+func _process_room_spot_interaction(delta: float) -> void:
+	var config: Dictionary = ROOM_SPOT_CONFIG.get(_room_spot_id, {})
+	if config.is_empty():
+		stop_room_spot_interaction(false)
+		return
+	match _room_spot_phase:
+		"entering":
+			var target: Vector2 = config["target"]
+			var offset := target - position
+			if offset.length() <= 6.0:
+				position = target
+				velocity = Vector2.ZERO
+				character_sprite.flip_h = bool(config.get("face_left", false))
+				_room_spot_phase = "active"
+				_room_spot_elapsed = 0.0
+				_room_spot_bubble_elapsed = 0.0
+				_room_spot_loop_index = 0
+				_room_spot_switched_mid = false
+				if _room_spot_id == "cave_bed":
+					play_cute_action(&"flatten", false)
+					_start_spot_effect("cave_bed", 15)
+				else:
+					play_cute_action(&"drink", false)
+					_start_spot_effect("water_basin", -1)
+				_show_reaction_bubble(str(config.get("start_text", "")))
+				return
+			if not is_zero_approx(offset.x):
+				character_sprite.flip_h = offset.x < 0.0
+			position += offset.limit_length(ROOM_SPOT_MOVE_SPEED * delta)
+			character_sprite.play(&"hop")
+		"active":
+			velocity = Vector2.ZERO
+			_room_spot_elapsed += delta
+			_room_spot_bubble_elapsed += delta
+			if is_instance_valid(_spot_effect) and _spot_effect.visible:
+				_spot_effect.elapsed += delta
+				_spot_effect.queue_redraw()
+			var duration := float(config.get("duration", 7.0))
+			if _room_spot_bubble_elapsed >= 2.6 and _room_spot_elapsed < duration - 1.0:
+				_room_spot_bubble_elapsed = 0.0
+				var lines: Array = config.get("loop_texts", [])
+				if not lines.is_empty():
+					_show_reaction_bubble(str(lines[_room_spot_loop_index % lines.size()]))
+					_room_spot_loop_index += 1
+			if _room_spot_elapsed >= duration:
+				_complete_room_spot_interaction(config)
+		"exiting":
+			var exit_pos: Vector2 = config["exit"]
+			var offset := exit_pos - position
+			if offset.length() <= 6.0:
+				position = exit_pos
+				velocity = Vector2.ZERO
+				_room_spot_id = ""
+				_room_spot_phase = ""
+				_room_spot_elapsed = 0.0
+				_roam_target = position
+				_roam_wait = randf_range(roam_rest_min_seconds, roam_rest_max_seconds)
+				character_sprite.play(&"idle")
+				return
+			if not is_zero_approx(offset.x):
+				character_sprite.flip_h = offset.x < 0.0
+			position += offset.limit_length(ROOM_SPOT_MOVE_SPEED * delta)
+			character_sprite.play(&"hop")
+
+
+func _complete_room_spot_interaction(config: Dictionary) -> void:
+	var spot_id := _room_spot_id
+	_stop_spot_effect()
+	_clear_idle_action()
+	if rabbit_data != null:
+		var energy_gain := int(config.get("energy_gain", 0))
+		var mood_gain := int(config.get("mood_gain", 0))
+		if energy_gain != 0:
+			rabbit_data.energy += energy_gain
+		if mood_gain != 0:
+			rabbit_data.mood += mood_gain
+		rabbit_status_changed.emit(rabbit_data)
+		_request_save()
+	_show_reaction_bubble(str(config.get("done_text", "好舒服～")))
+	_room_spot_phase = "exiting"
+	room_spot_interaction_finished.emit(spot_id, true)
+
+
+func _start_spot_effect(mode: String, effect_z_index: int) -> void:
+	if not is_instance_valid(_spot_effect):
+		return
+	_spot_effect.mode = mode
+	_spot_effect.elapsed = 0.0
+	_spot_effect.z_index = effect_z_index
+	_spot_effect.visible = true
+	_spot_effect.queue_redraw()
+
+
+func _stop_spot_effect() -> void:
+	if not is_instance_valid(_spot_effect):
+		return
+	_spot_effect.mode = ""
+	_spot_effect.visible = false
+	_spot_effect.queue_redraw()
+
+
 func _start_cute_action_tween(action_name: StringName, from_poke := false) -> void:
 	_kill_idle_action_tween()
 	if from_poke:
@@ -538,6 +801,12 @@ func _start_cute_action_tween(action_name: StringName, from_poke := false) -> vo
 				_idle_action_tween.tween_property(character_sprite, "rotation_degrees", 0.0, 0.16).set_trans(Tween.TRANS_SINE)
 				_idle_action_tween.tween_interval(0.9)
 			)
+		&"drink":
+			_idle_action_tween = create_tween().set_loops()
+			_idle_action_tween.tween_property(character_sprite, "position:y", _base_sprite_pos.y + 2.5, 1.15).set_trans(Tween.TRANS_SINE)
+			_idle_action_tween.parallel().tween_property(character_sprite, "scale", _base_sprite_scale * Vector2(1.02, 0.97), 1.15).set_trans(Tween.TRANS_SINE)
+			_idle_action_tween.tween_property(character_sprite, "position:y", _base_sprite_pos.y - 1.5, 1.15).set_trans(Tween.TRANS_SINE)
+			_idle_action_tween.parallel().tween_property(character_sprite, "scale", _base_sprite_scale, 1.15).set_trans(Tween.TRANS_SINE)
 		&"daydream":
 			if from_poke:
 				_idle_action_tween = create_tween()
@@ -588,6 +857,8 @@ func set_in_home_room(enabled: bool) -> void:
 	if entering:
 		reset_room_roam_wait()
 	elif not enabled:
+		if not _room_spot_id.is_empty():
+			stop_room_spot_interaction(false)
 		_clear_idle_action()
 		_hide_reaction_bubble()
 		_was_manually_moving = false

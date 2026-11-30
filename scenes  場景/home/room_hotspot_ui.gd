@@ -3,8 +3,8 @@ extends Node2D
 signal hotspot_activated(interaction_id: String)
 
 const INFO_TEXT := {
-	"cave_bed": ["洞穴床", "柔軟又安靜的小床，是小麥休息時最安心的角落。\n\n本次只提供物件介紹，不會觸發睡覺活動。"],
-	"water_basin": ["水盆", "清澈的水面映著窗外的光，摸起來涼涼的。\n\n本次只提供物件介紹，不會觸發泡水動作。"]
+	"cave_bed": ["洞穴床", "柔軟又安靜的洞穴床，鋪著暖呼呼的格子軟墊。\n\n讓小麥進去睡一覺，可以恢復體力（+8）與心情（+4）。"],
+	"water_basin": ["水盆", "清澈的石頭水盆映著窗外的光，水面涼涼的很舒服。\n\n讓小麥潛進水盆裡泡泡水，可以提升心情（+8）並恢復體力（+4）。"]
 }
 
 @onready var host: Node = get_parent().get_parent()
@@ -60,8 +60,7 @@ func activate_hotspot(interaction_id: String) -> bool:
 	var opened := false
 	match interaction_id:
 		"cave_bed", "water_basin":
-			var info: Array = INFO_TEXT[interaction_id]
-			UIModalPresenter.show_actions(info_layer, str(info[0]), str(info[1]), "關閉", func(): pass, "", func(): pass)
+			_open_room_spot_modal(interaction_id)
 			opened = true
 		"small_garden":
 			var building_ui := host.get_node_or_null("VillageBuildingUI")
@@ -81,6 +80,55 @@ func activate_hotspot(interaction_id: String) -> bool:
 
 func close_hotspot_info() -> void:
 	UIModalPresenter.close(info_layer)
+
+func _open_room_spot_modal(spot_id: String) -> void:
+	var player := host.get_node_or_null("Background/Player")
+	var info: Array = INFO_TEXT[spot_id]
+	var active_spot := str(player.call("get_active_room_spot")) if player != null and player.has_method("get_active_room_spot") else ""
+	if active_spot == spot_id:
+		if spot_id == "cave_bed":
+			UIModalPresenter.show_actions(
+				info_layer,
+				"洞穴床",
+				"小麥 正在洞穴床裡熟睡中，呼吸輕輕的。\n\n要不要溫柔地叫醒牠呢？",
+				"叫醒小麥",
+				func() -> void:
+					if player != null and player.has_method("stop_room_spot_interaction"):
+						player.call("stop_room_spot_interaction", true),
+				"讓牠繼續睡",
+				func() -> void: pass
+			)
+		else:
+			UIModalPresenter.show_actions(
+				info_layer,
+				"水盆",
+				"小麥 正在水盆裡像潛水一樣只露出眼睛泡水中。\n\n要不要叫牠跳出來呢？",
+				"叫小麥出來",
+				func() -> void:
+					if player != null and player.has_method("stop_room_spot_interaction"):
+						player.call("stop_room_spot_interaction", true),
+				"再泡一下",
+				func() -> void: pass
+			)
+		return
+	var action_label := "去睡覺" if spot_id == "cave_bed" else "去泡水"
+	UIModalPresenter.show_actions(
+		info_layer,
+		str(info[0]),
+		str(info[1]),
+		action_label,
+		func() -> void: _start_room_spot(spot_id),
+		"再看看",
+		func() -> void: pass
+	)
+
+func _start_room_spot(spot_id: String) -> void:
+	var player := host.get_node_or_null("Background/Player")
+	if player == null or not player.has_method("start_room_spot_interaction"):
+		return
+	var result: Dictionary = player.call("start_room_spot_interaction", spot_id)
+	if not bool(result.get("ok", false)) and host.has_method("_show_toast"):
+		host.call("_show_toast", "小麥 現在正在忙，等牠空閒再來吧。")
 
 func is_hotspot_ready(interaction_id: String) -> bool:
 	var area := _area_for(interaction_id)
