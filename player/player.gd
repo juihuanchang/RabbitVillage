@@ -2,6 +2,7 @@ class_name RabbitCharacter
 extends CharacterBody2D
 
 signal rabbit_status_changed(rabbit: RabbitData)
+signal frog_poked(action_name: StringName)
 
 @export_category("Rabbit")
 @export var rabbit_name := "Amy"
@@ -27,6 +28,15 @@ const FROG_ACTION_REGIONS := {
 const CUTE_REST_ACTIONS: Array[StringName] = [&"flatten", &"peek", &"curl", &"daydream"]
 const HOME_REST_ACTIONS: Array[StringName] = [&"flatten", &"daydream"]
 const PRE_HOP_STAND_UP_SECONDS := 0.35
+const POKE_COOLDOWN_SECONDS := 0.35
+const POKE_HITBOX_SIZE := Vector2(150.0, 125.0)
+const POKE_HITBOX_OFFSET := Vector2(0.0, -8.0)
+const POKE_REACTION_TEXTS := {
+	&"flatten": ["軟綿綿趴扁了…", "咕啾～", "變成扁扁小饅頭…"],
+	&"peek": ["！？", "好奇地探頭看你", "盯——"],
+	&"curl": ["縮成一顆小饅頭！", "圓滾滾～", "害羞地縮起來了"],
+	&"daydream": ["……", "正在放空發呆…", "思緒飄走了…"],
+}
 
 var _roam_origin: Vector2
 var _roam_target: Vector2
@@ -39,6 +49,10 @@ var _last_idle_action: StringName = &""
 var _idle_action_tween: Tween
 var _home_rest_action_elapsed := 0.0
 var _was_manually_moving := false
+var _poke_cooldown := 0.0
+var _reaction_bubble: PanelContainer
+var _reaction_label: Label
+var _reaction_tween: Tween
 
 @onready var collision_shape: CollisionShape2D = $CollisionShape2D
 @onready var character_sprite: AnimatedSprite2D = $Sprite2D
@@ -89,6 +103,7 @@ func _ready() -> void:
 	_base_sprite_scale = character_sprite.scale
 	_base_sprite_pos = character_sprite.position
 	_setup_cute_action_animations()
+	_create_reaction_bubble()
 	get_tree().auto_accept_quit = false
 	_attach_system_managers()
 	load_game_state()
@@ -198,6 +213,8 @@ func _restore_pending_system_state() -> void:
 	village_event_manager.check_event_conditions()
 
 func _process(delta: float) -> void:
+	if _poke_cooldown > 0.0:
+		_poke_cooldown = maxf(0.0, _poke_cooldown - delta)
 	_system_poll_elapsed += delta
 	if _system_poll_elapsed >= SYSTEM_POLL_INTERVAL:
 		_system_poll_elapsed = 0.0
@@ -343,7 +360,7 @@ func _update_home_rest_action(delta: float) -> void:
 	play_cute_action(next_action)
 
 
-func play_cute_action(action_name: StringName) -> bool:
+func play_cute_action(action_name: StringName, from_poke := false) -> bool:
 	if not is_instance_valid(character_sprite) or character_sprite.sprite_frames == null:
 		return false
 	if not character_sprite.sprite_frames.has_animation(action_name):
@@ -353,7 +370,7 @@ func play_cute_action(action_name: StringName) -> bool:
 	_current_idle_action = action_name
 	_last_idle_action = action_name
 	character_sprite.play(action_name)
-	_start_cute_action_tween(action_name)
+	_start_cute_action_tween(action_name, from_poke)
 	return true
 
 
@@ -361,8 +378,129 @@ func get_current_idle_action() -> StringName:
 	return _current_idle_action
 
 
-func _start_cute_action_tween(action_name: StringName) -> void:
+func _unhandled_input(event: InputEvent) -> void:
+	if not (event is InputEventMouseButton):
+		return
+	var mouse := event as InputEventMouseButton
+	if mouse.button_index != MOUSE_BUTTON_LEFT or not mouse.pressed:
+		return
+	if not _can_be_poked() or _has_blocking_room_ui():
+		return
+	var click_world := get_canvas_transform().affine_inverse() * mouse.position
+	if is_point_on_frog(click_world):
+		poke()
+		get_viewport().set_input_as_handled()
+
+
+func is_point_on_frog(world_point: Vector2) -> bool:
+	var center := global_position + POKE_HITBOX_OFFSET
+	var half := POKE_HITBOX_SIZE * 0.5
+	return Rect2(center - half, POKE_HITBOX_SIZE).has_point(world_point)
+
+
+func poke() -> StringName:
+	if _poke_cooldown > 0.0 or not _can_be_poked():
+		return &""
+	_poke_cooldown = POKE_COOLDOWN_SECONDS
+	_was_manually_moving = false
+	_roam_target = position
+	velocity = Vector2.ZERO
+	_roam_wait = randf_range(roam_rest_min_seconds, roam_rest_max_seconds)
+	_home_rest_action_elapsed = 0.0
+	var choices: Array[StringName] = []
+	for action_name: StringName in CUTE_REST_ACTIONS:
+		if action_name != _last_idle_action:
+			choices.append(action_name)
+	if choices.is_empty():
+		choices = CUTE_REST_ACTIONS.duplicate()
+	var chosen: StringName = choices[randi() % choices.size()]
+	play_cute_action(chosen, true)
+	var lines: Array = POKE_REACTION_TEXTS.get(chosen, ["咕啾～"])
+	_show_reaction_bubble(str(lines[randi() % lines.size()]))
+	frog_poked.emit(chosen)
+	return chosen
+
+
+func _can_be_poked() -> bool:
+	if not _in_home_room or not visible or rabbit_data == null:
+		return false
+	var stays_home := activity_manager.active_activity != null and activity_manager.active_activity.activity != null and activity_manager.active_activity.activity.activity_id == "home_rest"
+	return not rabbit_data.is_away or stays_home
+
+
+func _has_blocking_room_ui() -> bool:
+	var bg := get_parent()
+	if bg == null:
+		return false
+	var host := bg.get_parent()
+	if host == null:
+		return false
+	var book := host.get_node_or_null("JournalBookUI")
+	if book != null and bool(book.call("is_open")):
+		return true
+	var hotspots := bg.get_node_or_null("RoomHotspots")
+	if hotspots != null and hotspots.has_method("_has_blocking_ui") and bool(hotspots.call("_has_blocking_ui")):
+		return true
+	return false
+
+
+func _create_reaction_bubble() -> void:
+	_reaction_bubble = PanelContainer.new()
+	_reaction_bubble.name = "FrogReactionBubble"
+	_reaction_bubble.z_index = 20
+	_reaction_bubble.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_reaction_bubble.add_theme_stylebox_override("panel", UIStyleFactory.panel(Color("#fffaf0f2"), Color("#b89559"), 14, 2, 4))
+	var margin := MarginContainer.new()
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margin.add_theme_constant_override("margin_left", 14)
+	margin.add_theme_constant_override("margin_right", 14)
+	margin.add_theme_constant_override("margin_top", 6)
+	margin.add_theme_constant_override("margin_bottom", 6)
+	_reaction_bubble.add_child(margin)
+	_reaction_label = Label.new()
+	_reaction_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_reaction_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_reaction_label.add_theme_font_size_override("font_size", 18)
+	_reaction_label.add_theme_color_override("font_color", Color("#4e3c2c"))
+	margin.add_child(_reaction_label)
+	_reaction_bubble.hide()
+	add_child(_reaction_bubble)
+
+
+func _show_reaction_bubble(text: String) -> void:
+	if not is_instance_valid(_reaction_bubble) or not is_instance_valid(_reaction_label):
+		return
+	if _reaction_tween != null:
+		_reaction_tween.kill()
+		_reaction_tween = null
+	_reaction_label.text = text
+	_reaction_bubble.reset_size()
+	var bubble_size := _reaction_bubble.get_combined_minimum_size()
+	var start_pos := Vector2(-bubble_size.x * 0.5, -104.0)
+	_reaction_bubble.position = start_pos + Vector2(0.0, 10.0)
+	_reaction_bubble.modulate = Color(1.0, 1.0, 1.0, 0.0)
+	_reaction_bubble.show()
+	_reaction_tween = create_tween()
+	_reaction_tween.tween_property(_reaction_bubble, "modulate:a", 1.0, 0.14).set_trans(Tween.TRANS_SINE)
+	_reaction_tween.parallel().tween_property(_reaction_bubble, "position:y", start_pos.y, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_reaction_tween.tween_interval(1.05)
+	_reaction_tween.tween_property(_reaction_bubble, "position:y", start_pos.y - 14.0, 0.35).set_trans(Tween.TRANS_SINE)
+	_reaction_tween.parallel().tween_property(_reaction_bubble, "modulate:a", 0.0, 0.35).set_trans(Tween.TRANS_SINE)
+	_reaction_tween.tween_callback(_reaction_bubble.hide)
+
+
+func _hide_reaction_bubble() -> void:
+	if _reaction_tween != null:
+		_reaction_tween.kill()
+		_reaction_tween = null
+	if is_instance_valid(_reaction_bubble):
+		_reaction_bubble.hide()
+
+
+func _start_cute_action_tween(action_name: StringName, from_poke := false) -> void:
 	_kill_idle_action_tween()
+	if from_poke:
+		character_sprite.scale = _base_sprite_scale * Vector2(1.12, 0.86)
 	match action_name:
 		&"flatten":
 			_idle_action_tween = create_tween()
@@ -401,9 +539,20 @@ func _start_cute_action_tween(action_name: StringName) -> void:
 				_idle_action_tween.tween_interval(0.9)
 			)
 		&"daydream":
-			_idle_action_tween = create_tween().set_loops()
-			_idle_action_tween.tween_property(character_sprite, "scale", _base_sprite_scale * Vector2(1.02, 0.98), 1.35).set_trans(Tween.TRANS_SINE)
-			_idle_action_tween.tween_property(character_sprite, "scale", _base_sprite_scale * Vector2(0.99, 1.01), 1.35).set_trans(Tween.TRANS_SINE)
+			if from_poke:
+				_idle_action_tween = create_tween()
+				_idle_action_tween.tween_property(character_sprite, "scale", _base_sprite_scale, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+				_idle_action_tween.tween_callback(func() -> void:
+					if _current_idle_action != &"daydream" or not is_instance_valid(character_sprite):
+						return
+					_idle_action_tween = create_tween().set_loops()
+					_idle_action_tween.tween_property(character_sprite, "scale", _base_sprite_scale * Vector2(1.02, 0.98), 1.35).set_trans(Tween.TRANS_SINE)
+					_idle_action_tween.tween_property(character_sprite, "scale", _base_sprite_scale * Vector2(0.99, 1.01), 1.35).set_trans(Tween.TRANS_SINE)
+				)
+			else:
+				_idle_action_tween = create_tween().set_loops()
+				_idle_action_tween.tween_property(character_sprite, "scale", _base_sprite_scale * Vector2(1.02, 0.98), 1.35).set_trans(Tween.TRANS_SINE)
+				_idle_action_tween.tween_property(character_sprite, "scale", _base_sprite_scale * Vector2(0.99, 1.01), 1.35).set_trans(Tween.TRANS_SINE)
 
 
 func _clear_idle_action() -> void:
@@ -440,6 +589,7 @@ func set_in_home_room(enabled: bool) -> void:
 		reset_room_roam_wait()
 	elif not enabled:
 		_clear_idle_action()
+		_hide_reaction_bubble()
 		_was_manually_moving = false
 		velocity = Vector2.ZERO
 		if is_instance_valid(character_sprite):
