@@ -42,6 +42,9 @@ var _diary_filter := "全部"
 
 
 func _ready() -> void:
+	var bgm := get_node_or_null("AudioStreamPlayer") as AudioStreamPlayer
+	if bgm != null and bgm.stream is AudioStreamMP3:
+		(bgm.stream as AudioStreamMP3).loop = true
 	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_setup_diary_layer()
 	_style_interface()
@@ -136,7 +139,7 @@ func _update_rabbit_status(rabbit: RabbitData) -> void:
 	forest_button.text = "小麥 外出中…" if rabbit.is_away else "森林散步"
 	fishing_button.text = "小麥 外出中…" if rabbit.is_away else "池邊釣魚"
 	var stays_home := current != null and current.activity.activity_id == "home_rest"
-	player.visible = not rabbit.is_away or stays_home
+	player.visible = player.is_in_home_room() and (not rabbit.is_away or stays_home)
 	activity_status.visible = player.activity_manager.active_activity != null
 
 

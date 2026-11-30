@@ -148,10 +148,13 @@ func switch_to_page(page: String) -> bool:
 	var room := host.get_node_or_null("Background/RoomHotspots")
 	if village == null or room == null: return false
 	close_menu()
-	background_sprite.visible = page == "home"
-	room.call("set_room_active", page == "home")
+	var is_home := page == "home"
+	background_sprite.visible = is_home
+	if player != null and player.has_method("set_in_home_room"):
+		player.call("set_in_home_room", is_home)
+	room.call("set_room_active", is_home)
 	village.call("set_page_active", page == "village")
-	coin_label.visible = page == "home"
+	coin_label.visible = is_home
 	selected_page = page
 	_update_selection()
 	return true
@@ -179,7 +182,7 @@ func toggle_menu(which: String) -> void:
 		close_menu()
 		return
 	active_menu = which
-	menu_title.text = {"home": "小屋", "village": "村莊", "diary": "日記"}.get(which, "選單")
+	menu_title.text = {"home": "小屋", "village": "村莊", "diary": "日記", "system": "系統選單"}.get(which, "選單")
 	for child: Node in menu_grid.get_children():
 		menu_grid.remove_child(child)
 		child.queue_free()
@@ -187,6 +190,7 @@ func toggle_menu(which: String) -> void:
 		"home": _populate_home()
 		"village": _populate_village()
 		"diary": _populate_diary()
+		"system": _populate_system()
 	menu_panel.show()
 
 func close_menu() -> void:
@@ -240,12 +244,23 @@ func _populate_diary() -> void:
 	_entry("照片／成長相簿", func(): life.call("_open_album"))
 	_entry("回憶收藏", func(): host.get_node("VillageEconomyUI").call("_open_collection"))
 
+func _populate_system() -> void:
+	_entry("小麥狀態", func(): host.call("_toggle_main_hud"))
+	_entry("返回小屋", func(): switch_to_page("home"), selected_page != "home")
+	_entry("村莊資訊", func(): host.get_node("VillageBuildingUI").call("open_village_info_from_hotspot"))
+	_entry("小麥的日記", func(): toggle_menu("diary"))
+	_entry("立即存檔", func():
+		player.save_now()
+		host.call("_show_toast", "已儲存遊戲進度")
+	)
+
 func _refresh_currency() -> void:
 	coin_label.text = "🪙 %d" % player.get_coin_amount()
 
 func _hide_legacy_hud() -> void:
 	(host.get_node("CanvasLayer/AUI/TopActions") as Control).hide()
-	(host.get_node("CanvasLayer/AUI/ActivityStatus") as Control).hide()
+	if player.activity_manager.active_activity == null:
+		(host.get_node("CanvasLayer/AUI/ActivityStatus") as Control).hide()
 	var life := host.get_node("RabbitLifeUI")
 	if life.toolbar != null: life.toolbar.hide()
 	if life.needs_label != null: life.needs_label.hide()

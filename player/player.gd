@@ -10,6 +10,35 @@ signal rabbit_status_changed(rabbit: RabbitData)
 @export_range(0, 100) var initial_energy := 70
 @export_category("Movement")
 @export var speed := 300.0
+@export var auto_hop_enabled := true
+@export var auto_hop_speed := 115.0
+@export var room_enter_wait_seconds := 3.0
+@export var roam_rest_min_seconds := 3.0
+@export var roam_rest_max_seconds := 7.0
+@export var room_bounds := Rect2(140.0, 520.0, 1640.0, 460.0)
+
+const FROG_ACTIONS_TEXTURE := preload("res://assets 美術、音效等素材(不放程式)/characters/MantouFrogActions.png")
+const FROG_ACTION_REGIONS := {
+	&"flatten": Rect2(0, 0, 520, 390),
+	&"peek": Rect2(520, 0, 520, 390),
+	&"curl": Rect2(0, 390, 520, 390),
+	&"daydream": Rect2(520, 390, 520, 390),
+}
+const CUTE_REST_ACTIONS: Array[StringName] = [&"flatten", &"peek", &"curl", &"daydream"]
+const HOME_REST_ACTIONS: Array[StringName] = [&"flatten", &"daydream"]
+const PRE_HOP_STAND_UP_SECONDS := 0.35
+
+var _roam_origin: Vector2
+var _roam_target: Vector2
+var _roam_wait := 3.0
+var _in_home_room := true
+var _base_sprite_scale := Vector2(0.32, 0.32)
+var _base_sprite_pos := Vector2(0.0, -10.0)
+var _current_idle_action: StringName = &""
+var _last_idle_action: StringName = &""
+var _idle_action_tween: Tween
+var _home_rest_action_elapsed := 0.0
+var _was_manually_moving := false
 
 @onready var collision_shape: CollisionShape2D = $CollisionShape2D
 @onready var character_sprite: AnimatedSprite2D = $Sprite2D
@@ -43,18 +72,23 @@ var travel_manager := TravelManager.new()
 var village_data: VillageData
 var _save_requested := false
 var _home_tick_elapsed := 0.0
-var _test_reset_elapsed := 0.0
+var _system_poll_elapsed := 0.0
 var _last_village_stage := 0
 var developer_test_mode := false
 
-const TEST_AUTO_RESET_SECONDS := 30.0
-const TEST_AUTO_RESET_VALUE := 70
+const SYSTEM_POLL_INTERVAL := 0.5
 const HOME_TICK_SECONDS := 15.0
 const HOME_ENERGY_GAIN := 5
 const HOME_HUNGER_LOSS := 2
 const HOME_MOOD_LOSS := 2
 
 func _ready() -> void:
+	_roam_origin = position
+	_roam_target = position
+	_roam_wait = room_enter_wait_seconds
+	_base_sprite_scale = character_sprite.scale
+	_base_sprite_pos = character_sprite.position
+	_setup_cute_action_animations()
 	get_tree().auto_accept_quit = false
 	_attach_system_managers()
 	load_game_state()
@@ -164,21 +198,15 @@ func _restore_pending_system_state() -> void:
 	village_event_manager.check_event_conditions()
 
 func _process(delta: float) -> void:
-	growth_manager.check_final_growth_conditions()
-	var final_result := growth_manager.check_final_growth_completion()
-	if final_result.success: life_event_manager.check_life_events()
-	construction_manager.check_construction_completion()
-	building_interaction_manager.check_rest_pavilion_completion()
-	farm_manager.check_farm_ready_state()
-	if rabbit_data != null:
-		_test_reset_elapsed += delta
-		if _test_reset_elapsed >= TEST_AUTO_RESET_SECONDS:
-			_test_reset_elapsed = 0.0
-			rabbit_data.hunger = TEST_AUTO_RESET_VALUE
-			rabbit_data.mood = TEST_AUTO_RESET_VALUE
-			rabbit_data.energy = TEST_AUTO_RESET_VALUE
-			rabbit_status_changed.emit(rabbit_data)
-			save_manager.save_game()
+	_system_poll_elapsed += delta
+	if _system_poll_elapsed >= SYSTEM_POLL_INTERVAL:
+		_system_poll_elapsed = 0.0
+		growth_manager.check_final_growth_conditions()
+		var final_result := growth_manager.check_final_growth_completion()
+		if final_result.success: life_event_manager.check_life_events()
+		construction_manager.check_construction_completion()
+		building_interaction_manager.check_rest_pavilion_completion()
+		farm_manager.check_farm_ready_state()
 	if rabbit_data == null or rabbit_data.is_away or not rabbit_data.current_activity.is_empty():
 		_home_tick_elapsed = 0.0
 		return
@@ -190,17 +218,243 @@ func _process(delta: float) -> void:
 		rabbit_data.mood -= HOME_MOOD_LOSS
 		rabbit_status_changed.emit(rabbit_data)
 
-func _physics_process(_delta: float) -> void:
-	if rabbit_data == null or rabbit_data.is_away or not rabbit_data.current_activity.is_empty():
+func _physics_process(delta: float) -> void:
+	if not _in_home_room or rabbit_data == null or rabbit_data.is_away:
+		_clear_idle_action()
 		velocity = Vector2.ZERO
 		character_sprite.play(&"idle")
 		return
+	if not rabbit_data.current_activity.is_empty():
+		velocity = Vector2.ZERO
+		if rabbit_data.current_activity == "home_rest":
+			_update_home_rest_action(delta)
+		else:
+			_clear_idle_action()
+			character_sprite.play(&"idle")
+		return
+	_home_rest_action_elapsed = 0.0
 	var direction := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
-	velocity = direction * speed
+	if not direction.is_zero_approx():
+		_was_manually_moving = true
+		_clear_idle_action()
+		_roam_target = position
+		_roam_wait = randf_range(roam_rest_min_seconds, roam_rest_max_seconds)
+		velocity = direction * speed
+	else:
+		if _was_manually_moving:
+			_was_manually_moving = false
+			_enter_rest_period()
+		velocity = _get_roam_velocity(delta)
 	move_and_slide()
-	if direction.x != 0.0:
-		character_sprite.flip_h = direction.x < 0.0
-	character_sprite.play(&"hop" if not get_position_delta().is_zero_approx() else &"idle")
+	position = Vector2(
+		clampf(position.x, room_bounds.position.x, room_bounds.end.x),
+		clampf(position.y, room_bounds.position.y, room_bounds.end.y)
+	)
+	if not direction.is_zero_approx():
+		_roam_target = position
+	elif get_slide_collision_count() > 0:
+		_roam_target = position
+		_enter_rest_period()
+	var movement := get_position_delta()
+	if not is_zero_approx(movement.x):
+		character_sprite.flip_h = movement.x < 0.0
+	if not movement.is_zero_approx():
+		_clear_idle_action()
+		character_sprite.play(&"hop")
+	elif _current_idle_action == &"":
+		character_sprite.play(&"idle")
+
+
+func _get_roam_velocity(delta: float) -> Vector2:
+	if not auto_hop_enabled or auto_hop_speed <= 0.0:
+		return Vector2.ZERO
+	if _roam_wait > 0.0:
+		_roam_wait -= delta
+		if _roam_wait <= PRE_HOP_STAND_UP_SECONDS and _current_idle_action != &"":
+			_clear_idle_action()
+		if _roam_wait > 0.0:
+			return Vector2.ZERO
+		_clear_idle_action()
+		_pick_next_roam_target()
+	var offset := _roam_target - position
+	if offset.length_squared() <= 4.0:
+		_enter_rest_period()
+		return Vector2.ZERO
+	return offset.limit_length(auto_hop_speed * delta) / delta
+
+
+func _pick_next_roam_target() -> void:
+	var best_target := _roam_origin
+	for _attempt in 5:
+		var candidate := _roam_origin + Vector2(
+			randf_range(-180.0, 180.0),
+			randf_range(-55.0, 85.0)
+		)
+		candidate = Vector2(
+			clampf(candidate.x, room_bounds.position.x, room_bounds.end.x),
+			clampf(candidate.y, room_bounds.position.y, room_bounds.end.y)
+		)
+		best_target = candidate
+		if candidate.distance_to(position) >= 45.0:
+			break
+	_roam_target = best_target
+
+
+func _enter_rest_period() -> void:
+	_roam_wait = randf_range(roam_rest_min_seconds, roam_rest_max_seconds)
+	_start_random_rest_action()
+
+
+func _setup_cute_action_animations() -> void:
+	if not is_instance_valid(character_sprite) or character_sprite.sprite_frames == null:
+		return
+	var frames := character_sprite.sprite_frames.duplicate(true) as SpriteFrames
+	if frames == null:
+		return
+	for action_name: StringName in FROG_ACTION_REGIONS:
+		if frames.has_animation(action_name):
+			frames.remove_animation(action_name)
+		frames.add_animation(action_name)
+		frames.set_animation_loop(action_name, false)
+		frames.set_animation_speed(action_name, 5.0)
+		var atlas := AtlasTexture.new()
+		atlas.atlas = FROG_ACTIONS_TEXTURE
+		atlas.region = FROG_ACTION_REGIONS[action_name]
+		frames.add_frame(action_name, atlas)
+	character_sprite.sprite_frames = frames
+
+
+func _start_random_rest_action() -> void:
+	var choices: Array[StringName] = []
+	for action_name: StringName in CUTE_REST_ACTIONS:
+		if action_name != _last_idle_action:
+			choices.append(action_name)
+	if choices.is_empty():
+		choices = CUTE_REST_ACTIONS.duplicate()
+	play_cute_action(choices[randi() % choices.size()])
+
+
+func _update_home_rest_action(delta: float) -> void:
+	_home_rest_action_elapsed += delta
+	if _current_idle_action in HOME_REST_ACTIONS and _home_rest_action_elapsed < 5.5:
+		return
+	_home_rest_action_elapsed = 0.0
+	var next_action: StringName = &"daydream" if _current_idle_action == &"flatten" else &"flatten"
+	play_cute_action(next_action)
+
+
+func play_cute_action(action_name: StringName) -> bool:
+	if not is_instance_valid(character_sprite) or character_sprite.sprite_frames == null:
+		return false
+	if not character_sprite.sprite_frames.has_animation(action_name):
+		return false
+	_kill_idle_action_tween()
+	_reset_sprite_transform()
+	_current_idle_action = action_name
+	_last_idle_action = action_name
+	character_sprite.play(action_name)
+	_start_cute_action_tween(action_name)
+	return true
+
+
+func get_current_idle_action() -> StringName:
+	return _current_idle_action
+
+
+func _start_cute_action_tween(action_name: StringName) -> void:
+	_kill_idle_action_tween()
+	match action_name:
+		&"flatten":
+			_idle_action_tween = create_tween()
+			_idle_action_tween.tween_property(character_sprite, "scale", _base_sprite_scale * Vector2(1.05, 0.92), 0.22).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+			_idle_action_tween.parallel().tween_property(character_sprite, "position:y", _base_sprite_pos.y + 3.0, 0.22).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+			_idle_action_tween.tween_callback(func() -> void:
+				if _current_idle_action != &"flatten" or not is_instance_valid(character_sprite):
+					return
+				_idle_action_tween = create_tween().set_loops()
+				_idle_action_tween.tween_property(character_sprite, "scale", _base_sprite_scale * Vector2(1.02, 0.96), 1.05).set_trans(Tween.TRANS_SINE)
+				_idle_action_tween.tween_property(character_sprite, "scale", _base_sprite_scale * Vector2(1.05, 0.92), 1.05).set_trans(Tween.TRANS_SINE)
+			)
+		&"peek":
+			_idle_action_tween = create_tween()
+			_idle_action_tween.tween_property(character_sprite, "scale", _base_sprite_scale * Vector2(0.96, 1.06), 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			_idle_action_tween.parallel().tween_property(character_sprite, "position:y", _base_sprite_pos.y - 4.0, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			_idle_action_tween.tween_callback(func() -> void:
+				if _current_idle_action != &"peek" or not is_instance_valid(character_sprite):
+					return
+				_idle_action_tween = create_tween().set_loops()
+				_idle_action_tween.tween_property(character_sprite, "position:y", _base_sprite_pos.y - 6.0, 0.65).set_trans(Tween.TRANS_SINE)
+				_idle_action_tween.tween_property(character_sprite, "position:y", _base_sprite_pos.y - 3.0, 0.65).set_trans(Tween.TRANS_SINE)
+			)
+		&"curl":
+			_idle_action_tween = create_tween()
+			_idle_action_tween.tween_property(character_sprite, "scale", _base_sprite_scale * Vector2(0.93, 1.06), 0.14).set_trans(Tween.TRANS_SINE)
+			_idle_action_tween.tween_property(character_sprite, "scale", _base_sprite_scale, 0.16).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+			_idle_action_tween.tween_callback(func() -> void:
+				if _current_idle_action != &"curl" or not is_instance_valid(character_sprite):
+					return
+				_idle_action_tween = create_tween().set_loops()
+				_idle_action_tween.tween_property(character_sprite, "rotation_degrees", -4.5, 0.14).set_trans(Tween.TRANS_SINE)
+				_idle_action_tween.tween_property(character_sprite, "rotation_degrees", 4.5, 0.24).set_trans(Tween.TRANS_SINE)
+				_idle_action_tween.tween_property(character_sprite, "rotation_degrees", -3.0, 0.20).set_trans(Tween.TRANS_SINE)
+				_idle_action_tween.tween_property(character_sprite, "rotation_degrees", 0.0, 0.16).set_trans(Tween.TRANS_SINE)
+				_idle_action_tween.tween_interval(0.9)
+			)
+		&"daydream":
+			_idle_action_tween = create_tween().set_loops()
+			_idle_action_tween.tween_property(character_sprite, "scale", _base_sprite_scale * Vector2(1.02, 0.98), 1.35).set_trans(Tween.TRANS_SINE)
+			_idle_action_tween.tween_property(character_sprite, "scale", _base_sprite_scale * Vector2(0.99, 1.01), 1.35).set_trans(Tween.TRANS_SINE)
+
+
+func _clear_idle_action() -> void:
+	if _current_idle_action == &"" and _idle_action_tween == null:
+		return
+	_current_idle_action = &""
+	_kill_idle_action_tween()
+	_reset_sprite_transform()
+
+
+func _kill_idle_action_tween() -> void:
+	if _idle_action_tween != null:
+		_idle_action_tween.kill()
+		_idle_action_tween = null
+
+
+func _reset_sprite_transform() -> void:
+	if not is_instance_valid(character_sprite):
+		return
+	character_sprite.scale = _base_sprite_scale
+	character_sprite.position = _base_sprite_pos
+	character_sprite.rotation_degrees = 0.0
+
+
+func is_in_home_room() -> bool:
+	return _in_home_room
+
+
+func set_in_home_room(enabled: bool) -> void:
+	var entering := enabled and not _in_home_room
+	_in_home_room = enabled
+	_update_character_visibility()
+	if entering:
+		reset_room_roam_wait()
+	elif not enabled:
+		_clear_idle_action()
+		_was_manually_moving = false
+		velocity = Vector2.ZERO
+		if is_instance_valid(character_sprite):
+			character_sprite.play(&"idle")
+
+
+func reset_room_roam_wait() -> void:
+	_clear_idle_action()
+	_was_manually_moving = false
+	_roam_target = position
+	_roam_wait = room_enter_wait_seconds
+	velocity = Vector2.ZERO
+	if is_instance_valid(character_sprite):
+		character_sprite.play(&"idle")
+
 
 func start_activity(activity_id: String) -> Dictionary:
 	return activity_manager.start_activity(activity_id)
@@ -516,6 +770,8 @@ func get_village_stage2_progress() -> int: return village_manager.refresh_stage2
 
 func _on_rabbit_returned(returned_rabbit: RabbitData) -> void:
 	_update_character_visibility()
+	if _in_home_room:
+		reset_room_roam_wait()
 	rabbit_status_changed.emit(returned_rabbit)
 	life_event_manager.check_life_events()
 	save_manager.save_game()
@@ -541,8 +797,11 @@ func _flush_save() -> void:
 func _update_character_visibility() -> void:
 	if rabbit_data == null:
 		return
-	character_sprite.visible = not rabbit_data.is_away
-	collision_shape.set_deferred("disabled", rabbit_data.is_away)
+	var stays_home := activity_manager.active_activity != null and activity_manager.active_activity.activity != null and activity_manager.active_activity.activity.activity_id == "home_rest"
+	var should_show := _in_home_room and (not rabbit_data.is_away or stays_home)
+	visible = should_show
+	character_sprite.visible = should_show
+	collision_shape.set_deferred("disabled", not should_show)
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED and is_instance_valid(save_manager):

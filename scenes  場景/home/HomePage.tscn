@@ -124,10 +124,6 @@ layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -45.0
-offset_top = -117.0
-offset_right = -45.0
-offset_bottom = -117.0
 grow_horizontal = 2
 grow_vertical = 2
 
@@ -329,6 +325,85 @@ theme_override_font_sizes/font_size = 15
 text = "預計完成  15:30:00"
 horizontal_alignment = 1
 
+[node name="DiaryWindow" type="Control" parent="CanvasLayer/AUI" unique_id=241797983]
+visible = false
+anchors_preset = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Shade" type="ColorRect" parent="CanvasLayer/AUI/DiaryWindow" unique_id=1211534138]
+layout_mode = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.06, 0.09, 0.06, 0.62)
+
+[node name="Card" type="PanelContainer" parent="CanvasLayer/AUI/DiaryWindow" unique_id=603436909]
+layout_mode = 0
+offset_left = 480.0
+offset_top = 90.0
+offset_right = 1440.0
+offset_bottom = 990.0
+
+[node name="Margin" type="MarginContainer" parent="CanvasLayer/AUI/DiaryWindow/Card" unique_id=985362393]
+layout_mode = 2
+theme_override_constants/margin_left = 45
+theme_override_constants/margin_top = 34
+theme_override_constants/margin_right = 45
+theme_override_constants/margin_bottom = 34
+
+[node name="Layout" type="VBoxContainer" parent="CanvasLayer/AUI/DiaryWindow/Card/Margin" unique_id=1793288744]
+layout_mode = 2
+theme_override_constants/separation = 18
+
+[node name="Header" type="HBoxContainer" parent="CanvasLayer/AUI/DiaryWindow/Card/Margin/Layout" unique_id=1647214575]
+layout_mode = 2
+
+[node name="Title" type="Label" parent="CanvasLayer/AUI/DiaryWindow/Card/Margin/Layout/Header" unique_id=1931608540]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.2, 0.32, 0.21, 1)
+theme_override_font_sizes/font_size = 34
+text = "Amy 的森林日記"
+
+[node name="Close" type="Button" parent="CanvasLayer/AUI/DiaryWindow/Card/Margin/Layout/Header" unique_id=1585036476]
+custom_minimum_size = Vector2(54, 48)
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "×"
+
+[node name="Subtitle" type="Label" parent="CanvasLayer/AUI/DiaryWindow/Card/Margin/Layout" unique_id=1798443487]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.5, 0.44, 0.34, 1)
+theme_override_font_sizes/font_size = 17
+text = "最新的故事會放在最上面"
+
+[node name="Scroll" type="ScrollContainer" parent="CanvasLayer/AUI/DiaryWindow/Card/Margin/Layout" unique_id=1633446542]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="Entries" type="VBoxContainer" parent="CanvasLayer/AUI/DiaryWindow/Card/Margin/Layout/Scroll" unique_id=1677532797]
+custom_minimum_size = Vector2(840, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 14
+
+[node name="Toast" type="Label" parent="CanvasLayer/AUI" unique_id=904195758]
+visible = false
+layout_mode = 0
+offset_left = 660.0
+offset_top = 920.0
+offset_right = 1260.0
+offset_bottom = 985.0
+theme_override_colors/font_color = Color(1, 0.96, 0.83, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.8)
+theme_override_font_sizes/font_size = 22
+text = "Amy 回來了！"
+horizontal_alignment = 1
+
 [node name="ActivityPopup" type="Control" parent="CanvasLayer" unique_id=987219226]
 visible = false
 layout_mode = 3
@@ -418,85 +493,6 @@ custom_minimum_size = Vector2(240, 54)
 layout_mode = 2
 theme_override_font_sizes/font_size = 19
 text = "開始散步  →"
-
-[node name="DiaryWindow" type="Control" parent="CanvasLayer/AUI" unique_id=241797983]
-visible = false
-anchors_preset = 0
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-
-[node name="Shade" type="ColorRect" parent="CanvasLayer/AUI/DiaryWindow" unique_id=1211534138]
-layout_mode = 0
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-color = Color(0.06, 0.09, 0.06, 0.62)
-
-[node name="Card" type="PanelContainer" parent="CanvasLayer/AUI/DiaryWindow" unique_id=603436909]
-layout_mode = 0
-offset_left = 480.0
-offset_top = 90.0
-offset_right = 1440.0
-offset_bottom = 990.0
-
-[node name="Margin" type="MarginContainer" parent="CanvasLayer/AUI/DiaryWindow/Card" unique_id=985362393]
-layout_mode = 2
-theme_override_constants/margin_left = 45
-theme_override_constants/margin_top = 34
-theme_override_constants/margin_right = 45
-theme_override_constants/margin_bottom = 34
-
-[node name="Layout" type="VBoxContainer" parent="CanvasLayer/AUI/DiaryWindow/Card/Margin" unique_id=1793288744]
-layout_mode = 2
-theme_override_constants/separation = 18
-
-[node name="Header" type="HBoxContainer" parent="CanvasLayer/AUI/DiaryWindow/Card/Margin/Layout" unique_id=1647214575]
-layout_mode = 2
-
-[node name="Title" type="Label" parent="CanvasLayer/AUI/DiaryWindow/Card/Margin/Layout/Header" unique_id=1931608540]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.2, 0.32, 0.21, 1)
-theme_override_font_sizes/font_size = 34
-text = "Amy 的森林日記"
-
-[node name="Close" type="Button" parent="CanvasLayer/AUI/DiaryWindow/Card/Margin/Layout/Header" unique_id=1585036476]
-custom_minimum_size = Vector2(54, 48)
-layout_mode = 2
-theme_override_font_sizes/font_size = 22
-text = "×"
-
-[node name="Subtitle" type="Label" parent="CanvasLayer/AUI/DiaryWindow/Card/Margin/Layout" unique_id=1798443487]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.5, 0.44, 0.34, 1)
-theme_override_font_sizes/font_size = 17
-text = "最新的故事會放在最上面"
-
-[node name="Scroll" type="ScrollContainer" parent="CanvasLayer/AUI/DiaryWindow/Card/Margin/Layout" unique_id=1633446542]
-layout_mode = 2
-size_flags_vertical = 3
-
-[node name="Entries" type="VBoxContainer" parent="CanvasLayer/AUI/DiaryWindow/Card/Margin/Layout/Scroll" unique_id=1677532797]
-custom_minimum_size = Vector2(840, 0)
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 14
-
-[node name="Toast" type="Label" parent="CanvasLayer/AUI" unique_id=904195758]
-visible = false
-layout_mode = 0
-offset_left = 660.0
-offset_top = 920.0
-offset_right = 1260.0
-offset_bottom = 985.0
-theme_override_colors/font_color = Color(1, 0.96, 0.83, 1)
-theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.8)
-theme_override_font_sizes/font_size = 22
-text = "Amy 回來了！"
-horizontal_alignment = 1
 
 [node name="HomeActivityUI" type="Node" parent="." unique_id=1977266883]
 script = ExtResource("5_2si26")
